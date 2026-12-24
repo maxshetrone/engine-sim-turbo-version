@@ -306,7 +306,12 @@ void Turbocharger::update(double dt, double engineRpm, double throttle, int gear
     // The core heats up under sustained boost and loses up to
     // intercoolerHeatSoak of its effectiveness, recovering off boost over
     // the slower cool-down side. Water-air cores have much more thermal mass.
-    {
+    // With the sprayer on ([I]), water on the core cools the soak away fast.
+    if (m_intercoolerSpray) {
+        m_intercoolerSoak += (0.0 - m_intercoolerSoak) * (dt / (0.5 + dt));
+        m_intercoolerSoak = std::fmin(1.0, std::fmax(0.0, m_intercoolerSoak));
+    }
+    else {
         const double load = (m_parameters.enabled && m_parameters.maxBoost > 0.0)
             ? std::fmin(1.0, std::fmax(0.0, m_boost / m_parameters.maxBoost))
             : 0.0;

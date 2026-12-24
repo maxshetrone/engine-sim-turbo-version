@@ -365,6 +365,20 @@ void OscilloscopeCluster::setSimulator(Simulator *simulator) {
     m_simulator = simulator;
 }
 
+void OscilloscopeCluster::focusDynoScopes() {
+    m_torqueScope->reset();
+    m_powerScope->reset();
+    m_torqueScope->m_yMin = m_powerScope->m_yMin = 0.0f;
+    m_torqueScope->m_yMax = m_powerScope->m_yMax = 0.0f;
+    m_torqueScope->m_xMax = m_powerScope->m_xMax = 0.0f;
+
+    m_currentFocusScopes[0] = m_torqueScope;
+    m_currentFocusScopes[1] = m_powerScope;
+    m_currentFocusScopes[2] = nullptr;
+    m_currentFocusScopes[3] = nullptr;
+    m_currentFocusScopes[4] = nullptr;
+}
+
 void OscilloscopeCluster::renderScope(
     Oscilloscope *osc,
     const Bounds &bounds,

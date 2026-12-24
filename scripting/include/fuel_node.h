@@ -43,6 +43,7 @@ namespace es_script {
             addInput("max_turbulence_effect", &m_parameters.maxTurbulenceEffect);
             addInput("max_dilution_effect", &m_parameters.maxDilutionEffect);
             addInput("charge_cooling", &m_parameters.chargeCooling);
+            addInput("octane", &m_parameters.octane);
 
             ObjectReferenceNode<FuelNode>::registerInputs();
         }

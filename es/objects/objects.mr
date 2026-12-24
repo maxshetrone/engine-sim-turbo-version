@@ -67,6 +67,7 @@ public node fuel => __engine_sim__fuel {
     input max_turbulence_effect [float]: 2.0;
     input max_dilution_effect [float]: 10.0;
     input charge_cooling [float]: 0.0; // K of intake charge cooling (E85 / methanol)
+    input octane [float]: 0.0; // knock model: 0 = off (consequences pack)
     alias output __out [fuel_channel];
 }
 
@@ -270,6 +271,7 @@ private node _engine => __engine_sim__engine {
     input heat_transfer_coefficient [float];
     input block_temperature [float];
     input convolution [float];
+    input boost_limit [float];
 
     alias output __out [engine_channel];
 }
@@ -313,6 +315,7 @@ public node engine {
     input heat_transfer_coefficient: 100.0;
     input block_temperature: celcius(90);
     input convolution: 1.0;
+    input boost_limit: 0.0; // overboost protection: Pa above ambient (0 = off)
 
     alias output __out [_engine]:
         _engine(
@@ -344,7 +347,8 @@ public node engine {
             two_step_sound: two_step_sound,
             heat_transfer_coefficient: heat_transfer_coefficient,
             block_temperature: block_temperature,
-            convolution: convolution
+            convolution: convolution,
+            boost_limit: boost_limit
         );
 }
 
@@ -840,6 +844,7 @@ public node vehicle => __engine_sim__vehicle {
     input track [float]: 60 * units.inch;
     input center_of_mass [float]: 3.0 * units.inch;
     input weight_transfer_bias [float]: 1.0;
+    input traction_control [float]: 0.0; // 0 = off, 0.5 = half, 1.0 = full
 
     alias output __out [vehicle_channel];
 }

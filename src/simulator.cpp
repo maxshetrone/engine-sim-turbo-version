@@ -117,6 +117,8 @@ bool Simulator::simulateStep() {
     m_vehicle->update(timestep);
     m_transmission->update(timestep);
 
+    updateDriverAssists(timestep);
+
     updateFilteredEngineSpeed(timestep);
 
     Crankshaft *outputShaft = m_engine->getOutputCrankshaft();

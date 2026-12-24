@@ -59,6 +59,7 @@ void Vehicle::initialize(const Parameters &params) {
     m_weightTransferBias = params.weightTransferBias;
 
     m_brake = 0.0;
+    m_tractionControl = params.tractionControl;
 }
 
 void Vehicle::setBrake(double brake) {

@@ -7,6 +7,47 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.4.0 — 2026-12-24
+
+### Added
+- **Consequences pack** (toggle with `[J]`, saved in `settings.cfg`):
+  - `boost_limit` on `engine(...)` — overboost protection: above the limit
+    (Pa above ambient) the ECU cuts spark until the boost falls back below
+    90% of it (hysteresis). `0` = off.
+  - `octane` on `fuel(...)` — knock model: knock starts when
+    `(pressure ratio − 1) × (charge temp / 298.15)²` exceeds
+    `0.0137 × octane`; a knocking engine drops up to 85% of its sparks
+    (stutter + power loss). `0` = off; the fuel presets set 91 (pump),
+    100 (race), 105 (E85) and 120 (methanol).
+  - The dash logs `OVERBOOST - BOOST CUT!` / `KNOCK - SPARK CUT!` when they
+    kick in. Existing scripts are unaffected (both off by default).
+- **Wheelspin + traction control** — tire grip is now simulated:
+  - the driveline's coupling torque is limited to `mu × m × g × f`
+    (f = effective radius through the current gear); past the static grip
+    (`coeff_static_friction`) the tires spin on the dynamic grip
+    (`coeff_dynamic_friction`), in both rigid and flex driveline modes.
+  - `traction_control` (0..1) on `vehicle(...)`: while the tires spin the
+    simulator eases the throttle closed by that fraction (0.5 = half,
+    1.0 = full traction control; `[Left]` / `[Right]` adjust it live, saved).
+- **Themes & layouts** — `[F4]` cycles six color themes (Default, Amateur,
+  Bubble Gum, Minimalistic, Night Vision, Paper — the palettes of
+  `assets/themes/*.mr`); `[F5]` cycles 14 dash layouts (Default, Engine
+  Wall, Dyno Sheet, Half & Half, Engine Top, Right Column, Wide Engine,
+  Center Stage, Left Dash, Bottom Dash, Dyno + Engine, Tiny Tach, Tuner,
+  Tach Only). Both are saved in `settings.cfg`.
+- **Demo picker** — `[` / `]` load the previous / next demo engine from
+  `assets/engines/turbo-mod-demos/`.
+- **Dashboard extras** — **EGT** (exhaust gas temperature, °F) and
+  **BACKPR.** (exhaust backpressure, psi) gauges on the right cluster below
+  the firing-order display; intercooler sprayer `[I]` (cools the heat soak
+  back out); engaging the dyno `[D]` brings the torque/power graph to the
+  front of the oscilloscope and clears the previous pull.
+
+### Changed
+- `vehicle(...)` defaults are now initialised in C++ too (the fallback
+  vehicle for scripts without a `vehicle` block is fully defined).
+- The keybinds page lists the new keys.
+
 ## v1.3.2 — 2026-12-24
 
 ### Fixed

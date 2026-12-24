@@ -30,6 +30,12 @@ class Fuel {
             // more power). 0 = not modeled (the default for gasoline changes
             // nothing); E85 / methanol presets set it.
             double chargeCooling = 0.0;
+
+            // Fuel octane rating for the knock model (the "consequences"
+            // pack): knock starts when the charge pressure ratio x charge
+            // temperature exceeds a threshold set by the octane number.
+            // 0 = the knock model is off for this fuel (default).
+            double octane = 0.0;
         };
 
         Fuel();
@@ -46,6 +52,7 @@ class Fuel {
         inline double getMaxTurbulenceEffect() const { return m_maxTurbulenceEffect; }
         inline double getMaxDilutionEffect() const { return m_maxDilutionEffect; }
         inline double getChargeCooling() const { return m_chargeCooling; }
+        inline double getOctane() const { return m_octane; }
 
         double flameSpeed(
             double turbulence,
@@ -70,6 +77,7 @@ class Fuel {
         double m_maxTurbulenceEffect;
         double m_maxDilutionEffect;
         double m_chargeCooling;
+        double m_octane;
 
         Function *m_turbulenceToFlameSpeedRatio;
 };

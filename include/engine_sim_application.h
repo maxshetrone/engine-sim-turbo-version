@@ -230,6 +230,32 @@ class EngineSimApplication {
         void loadSettings();
         void saveSettings();
 
+        // Consequences pack ([J]): knock + overboost cut on/off (saved).
+        bool m_consequences = true;
+        int m_savedConsequences = -1;   // -1 = not saved
+        bool m_wasOverboost = false;
+        bool m_wasKnocking = false;
+
+        // Traction control override (0..1; -1 = use the script's value).
+        // [Left] / [Right] adjust it, the value is saved in settings.cfg.
+        double m_tractionControlUser = -1.0;
+        double m_savedTractionControl = -1.0;
+
+        // Intercooler sprayer ([I] toggle).
+        bool m_intercoolerSpray = false;
+
+        // Theme ([F4]) and layout ([F5]) selection.
+        int m_themeIndex = 0;
+        int m_savedTheme = -1;
+        int m_layoutIndex = 0;
+        int m_savedLayout = -1;
+
+        void cycleDemoEngine(int direction);
+        void cycleTheme();
+        void cycleLayout();
+        void applyThemeColors(int index);
+        int findMatchingTheme() const;
+
         std::string m_currentScriptPath;
         bool m_engineDialogRequested;
 

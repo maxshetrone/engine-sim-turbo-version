@@ -36,6 +36,10 @@ class OscilloscopeCluster : public UiElement {
         Oscilloscope *getPvScope() const { return m_pvScope; }
         void setDynoMaxRange(double redline) { m_torqueScope->m_xMax = redline + 500; m_powerScope->m_xMax = redline + 500; }
 
+        // Dyno pull graph: clear the torque/power scopes and bring them to the
+        // front (called when the dyno is engaged with [D]).
+        void focusDynoScopes();
+
     protected:
         void renderScope(
             Oscilloscope *osc,

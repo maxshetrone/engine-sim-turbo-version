@@ -83,6 +83,11 @@ class Engine : public Part {
             double waterMethCooling = 35.0;
             double waterMethTankCapacity = 4.0 * units::L;
             double waterMethSprayRate = 0.25 * units::L / units::minute;
+
+            // Consequences pack: overboost protection. Boost above this (Pa
+            // above ambient) makes the ECU cut spark until the boost drops
+            // back (10% hysteresis). 0 = no boost limit.
+            double boostLimit = 0.0;
         };
 
     public:
@@ -140,10 +145,30 @@ class Engine : public Part {
         // Anti-lag ([K] toggle): keep the turbochargers spooled off throttle.
         bool m_antiLag = false;
 
+        // Consequences pack (knock + overboost protection). The app's [J]
+        // toggle turns the whole pack off, for tuning without the cuts.
+        double getBoostLimit() const { return m_boostLimit; }
+        bool isOverboostCut() const { return m_overboostCut; }
+        bool isKnocking() const { return m_knocking; }
+        double getKnockLevel() const { return m_knockLevel; }
+        void setConsequencesEnabled(bool enabled) {
+            m_consequencesEnabled = enabled;
+        }
+        bool getConsequencesEnabled() const { return m_consequencesEnabled; }
+
+        // Traction control: throttle cut [0, 1] applied by the simulator
+        // while the tires are spinning (0 = none, 1 = full lift).
+        void setTractionCut(double cut) { m_tractionCut = cut; }
+        double getTractionCut() const { return m_tractionCut; }
+
         // Exhaust cutout ([O] toggle in the app): bypasses the mufflers -
         // louder exhaust and a bit more flow.
         void setExhaustCutout(bool cutout);
         bool getExhaustCutout() const { return m_exhaustCutout; }
+
+        // Intercooler sprayer ([I] toggle in the app).
+        void setIntercoolerSpray(bool spray);
+        bool getIntercoolerSpray() const { return m_intercoolerSpray; }
 
         ExhaustSystem *getExhaustSystem(int i) const { return &m_exhaustSystems[i]; }
         Intake *getIntake(int i) const { return &m_intakes[i]; }
@@ -250,6 +275,14 @@ class Engine : public Part {
         bool m_twincharged = false;
         bool m_compoundTurbo = false;
         bool m_exhaustCutout = false;
+
+        double m_boostLimit = 0.0;
+        bool m_consequencesEnabled = true;
+        bool m_overboostCut = false;
+        bool m_knocking = false;
+        double m_knockLevel = 0.0;
+        double m_tractionCut = 0.0;
+        bool m_intercoolerSpray = false;
 
         double m_throttleValue;
         double m_displacement;

@@ -24,6 +24,7 @@
 
 #include "../scripting/include/compiler.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <ctime>
@@ -41,7 +42,184 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.3.2";
+std::string EngineSimApplication::s_buildVersion = "1.4.0";
+
+// -----------------------------------------------------------------------------
+// Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
+// -----------------------------------------------------------------------------
+
+namespace {
+
+struct ThemePreset {
+    const char *name;
+    int background, foreground, shadow, highlight1, highlight2;
+    int pink, red, orange, yellow, blue, green;
+};
+
+const ThemePreset ThemePresets[] = {
+    { "Default",      0x0E1012, 0xFFFFFF, 0x0E1012, 0xEF4545, 0xFFFFFF,
+      0xF394BE, 0xEE4445, 0xF4802A, 0xFDBD2E, 0x77CEE0, 0xBDD869 },
+    { "Amateur",      0x000000, 0xFFFFFF, 0x000000, 0xFF0000, 0xFFFFFF,
+      0xFF00FF, 0xFF0000, 0xFF8000, 0xFFFF00, 0x0000FF, 0x00FF00 },
+    { "Bubble Gum",   0xF394BE, 0xFFFFFF, 0xF394BE, 0xFDEAF2, 0xFFFFFF,
+      0xFAD4E5, 0xF5A9CB, 0xFFD086, 0xFFD0C3, 0xCFD2DC, 0xD7F7D2 },
+    { "Minimalistic", 0x000000, 0xFFFFFF, 0x000000, 0xFFFFFF, 0xFFFFFF,
+      0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF, 0xFFFFFF },
+    { "Night Vision", 0x000000, 0x4DFF68, 0x000000, 0x4DFF68, 0x4DFF68,
+      0x4DFF68, 0x4DFF68, 0x4DFF68, 0x4DFF68, 0x4DFF68, 0x4DFF68 },
+    { "Paper",        0xF8F2F0, 0x63AAFF, 0xF8F2F0, 0x63AAFF, 0x63AAFF,
+      0x63AAFF, 0x63AAFF, 0x63AAFF, 0x63AAFF, 0x63AAFF, 0x63AAFF },
+};
+
+const int ThemeCount = (int)(sizeof(ThemePresets) / sizeof(ThemePresets[0]));
+
+// -----------------------------------------------------------------------------
+// Layouts - cycled in the app with [F5]. Each layout places some (or all) of
+// the clusters; anything not listed is hidden. Coordinates are fractions of
+// the window: x0, y0, x1, y1 with y measured from the bottom.
+// -----------------------------------------------------------------------------
+
+enum LayoutElement {
+    LayoutEngine = 0,
+    LayoutRight,
+    LayoutOsc,
+    LayoutPerf,
+    LayoutLoadSim,
+    LayoutMixer,
+    LayoutInfo
+};
+
+struct LayoutRect {
+    int element;
+    float x0, y0, x1, y1;
+};
+
+struct LayoutPreset {
+    const char *name;
+    const LayoutRect *rects;
+    int count;
+};
+
+#define LAYOUT_RECTS(arrayName) \
+    (int)(sizeof(arrayName) / sizeof(LayoutRect))
+
+const LayoutRect LayoutDefault[] = {
+    { LayoutInfo,    0.0f,        7.0f / 9.0f, 1.0f / 3.0f, 1.0f },
+    { LayoutMixer,   0.0f,        2.0f / 3.0f, 1.0f / 3.0f, 7.0f / 9.0f },
+    { LayoutPerf,    0.0f,        1.0f / 3.0f, 1.0f / 3.0f, 2.0f / 3.0f },
+    { LayoutLoadSim, 0.0f,        0.0f,        1.0f / 3.0f, 1.0f / 3.0f },
+    { LayoutEngine,  1.0f / 3.0f, 0.5f,        2.0f / 3.0f, 1.0f },
+    { LayoutOsc,     1.0f / 3.0f, 0.0f,        2.0f / 3.0f, 0.5f },
+    { LayoutRight,   2.0f / 3.0f, 0.0f,        1.0f,        1.0f },
+};
+
+const LayoutRect LayoutEngineWall[] = {
+    { LayoutEngine, 0.0f, 0.24f, 0.62f, 1.0f },
+    { LayoutInfo,   0.0f, 0.0f,  0.62f, 0.24f },
+    { LayoutRight,  0.62f, 0.0f, 1.0f,  1.0f },
+};
+
+const LayoutRect LayoutDynoSheet[] = {
+    { LayoutOsc,   0.0f, 0.26f, 0.62f, 1.0f },
+    { LayoutInfo,  0.0f, 0.0f,  0.62f, 0.26f },
+    { LayoutRight, 0.62f, 0.0f, 1.0f,  1.0f },
+};
+
+const LayoutRect LayoutHalf[] = {
+    { LayoutEngine, 0.0f, 0.20f, 0.5f, 1.0f },
+    { LayoutInfo,   0.0f, 0.0f,  0.5f, 0.20f },
+    { LayoutRight,  0.5f, 0.0f,  1.0f, 1.0f },
+};
+
+const LayoutRect LayoutEngineTop[] = {
+    { LayoutEngine, 0.0f, 0.35f, 1.0f, 1.0f },
+    { LayoutRight,  0.0f, 0.0f,  0.5f, 0.35f },
+    { LayoutInfo,   0.5f, 0.0f,  1.0f, 0.35f },
+};
+
+const LayoutRect LayoutRightColumn[] = {
+    { LayoutEngine, 0.0f, 0.22f, 0.68f, 1.0f },
+    { LayoutInfo,   0.0f, 0.0f,  0.68f, 0.22f },
+    { LayoutRight,  0.68f, 0.5f, 1.0f,  1.0f },
+    { LayoutOsc,    0.68f, 0.0f, 1.0f,  0.5f },
+};
+
+const LayoutRect LayoutWideEngine[] = {
+    { LayoutEngine,  0.0f, 0.30f, 1.0f, 1.0f },
+    { LayoutInfo,    0.0f, 0.0f,  0.36f, 0.30f },
+    { LayoutMixer,   0.36f, 0.0f, 0.68f, 0.30f },
+    { LayoutLoadSim, 0.68f, 0.0f, 1.0f,  0.30f },
+};
+
+const LayoutRect LayoutCenterStage[] = {
+    { LayoutRight,   0.0f,  0.0f,  0.25f, 1.0f },
+    { LayoutEngine,  0.25f, 0.30f, 0.75f, 1.0f },
+    { LayoutInfo,    0.25f, 0.0f,  0.75f, 0.30f },
+    { LayoutOsc,     0.75f, 0.55f, 1.0f,  1.0f },
+    { LayoutLoadSim, 0.75f, 0.0f,  1.0f,  0.55f },
+};
+
+const LayoutRect LayoutLeftDash[] = {
+    { LayoutRight,  0.0f,  0.35f, 0.32f, 1.0f },
+    { LayoutOsc,    0.0f,  0.0f,  0.32f, 0.35f },
+    { LayoutEngine, 0.32f, 0.24f, 1.0f,  1.0f },
+    { LayoutInfo,   0.32f, 0.0f,  1.0f,  0.24f },
+};
+
+const LayoutRect LayoutBottomDash[] = {
+    { LayoutEngine, 0.0f,  0.36f, 1.0f, 1.0f },
+    { LayoutRight,  0.0f,  0.0f,  0.40f, 0.36f },
+    { LayoutInfo,   0.40f, 0.0f,  1.0f,  0.36f },
+};
+
+const LayoutRect LayoutDynoEngine[] = {
+    { LayoutOsc,    0.0f,  0.30f, 0.55f, 1.0f },
+    { LayoutEngine, 0.55f, 0.30f, 1.0f,  1.0f },
+    { LayoutInfo,   0.0f,  0.0f,  0.55f, 0.30f },
+    { LayoutRight,  0.55f, 0.0f,  1.0f,  0.30f },
+};
+
+const LayoutRect LayoutTinyTach[] = {
+    { LayoutEngine, 0.0f,  0.0f,  0.78f, 1.0f },
+    { LayoutRight,  0.78f, 0.0f,  1.0f,  1.0f },
+    { LayoutInfo,   0.0f,  0.80f, 0.30f, 1.0f },
+};
+
+const LayoutRect LayoutTuner[] = {
+    { LayoutEngine,  0.0f,  0.40f, 0.40f, 1.0f },
+    { LayoutRight,   0.40f, 0.40f, 0.70f, 1.0f },
+    { LayoutOsc,     0.70f, 0.40f, 1.0f,  1.0f },
+    { LayoutInfo,    0.0f,  0.20f, 1.0f,  0.40f },
+    { LayoutMixer,   0.0f,  0.0f,  0.50f, 0.20f },
+    { LayoutLoadSim, 0.50f, 0.0f,  1.0f,  0.20f },
+};
+
+const LayoutRect LayoutTachOnly[] = {
+    { LayoutRight,  0.25f, 0.0f, 0.75f, 1.0f },
+    { LayoutEngine, 0.0f,  0.0f, 0.25f, 1.0f },
+    { LayoutInfo,   0.75f, 0.0f, 1.0f,  0.5f },
+};
+
+const LayoutPreset LayoutPresets[] = {
+    { "Default",       LayoutDefault,     LAYOUT_RECTS(LayoutDefault) },
+    { "Engine Wall",   LayoutEngineWall,  LAYOUT_RECTS(LayoutEngineWall) },
+    { "Dyno Sheet",    LayoutDynoSheet,   LAYOUT_RECTS(LayoutDynoSheet) },
+    { "Half & Half",   LayoutHalf,        LAYOUT_RECTS(LayoutHalf) },
+    { "Engine Top",    LayoutEngineTop,   LAYOUT_RECTS(LayoutEngineTop) },
+    { "Right Column",  LayoutRightColumn, LAYOUT_RECTS(LayoutRightColumn) },
+    { "Wide Engine",   LayoutWideEngine,  LAYOUT_RECTS(LayoutWideEngine) },
+    { "Center Stage",  LayoutCenterStage, LAYOUT_RECTS(LayoutCenterStage) },
+    { "Left Dash",     LayoutLeftDash,    LAYOUT_RECTS(LayoutLeftDash) },
+    { "Bottom Dash",   LayoutBottomDash,  LAYOUT_RECTS(LayoutBottomDash) },
+    { "Dyno + Engine", LayoutDynoEngine,  LAYOUT_RECTS(LayoutDynoEngine) },
+    { "Tiny Tach",     LayoutTinyTach,    LAYOUT_RECTS(LayoutTinyTach) },
+    { "Tuner",         LayoutTuner,       LAYOUT_RECTS(LayoutTuner) },
+    { "Tach Only",     LayoutTachOnly,    LAYOUT_RECTS(LayoutTachOnly) },
+};
+
+const int LayoutCount = (int)(sizeof(LayoutPresets) / sizeof(LayoutPresets[0]));
+
+} // anonymous namespace
 
 EngineSimApplication::EngineSimApplication() {
     m_assetPath = "";
@@ -203,6 +381,7 @@ void EngineSimApplication::initialize() {
 
     // Restore the settings saved by the previous session (settings.cfg).
     loadSettings();
+    m_layoutIndex = (m_savedLayout >= 0) ? (m_savedLayout % LayoutCount) : 0;
 
     if (!m_settingsEnginePath.empty()) {
         // The engine loaded last time: try to load it again. If it no longer
@@ -553,6 +732,7 @@ void EngineSimApplication::loadEngine(
     double carrySimFrequency = m_savedSimFrequency;
     int carryAutoShift = m_savedAutoShift;
     int carryExhaustCutout = m_savedExhaustCutout;
+    double carryTractionControl = m_savedTractionControl;
     if (m_simulator != nullptr) {
         Synthesizer::AudioParameters current =
             m_simulator->synthesizer().getAudioParameters();
@@ -564,6 +744,9 @@ void EngineSimApplication::loadEngine(
         carrySimFrequency = m_simulator->getSimulationFrequency();
         carryAutoShift = m_autoShift ? 1 : 0;
         carryExhaustCutout = m_exhaustCutout ? 1 : 0;
+        if (m_vehicle != nullptr) {
+            carryTractionControl = m_vehicle->getTractionControl();
+        }
     }
 
     if (m_simulator != nullptr) {
@@ -654,6 +837,11 @@ void EngineSimApplication::loadEngine(
     m_autoShift = transmission->isAutoShift();
     m_exhaustCutout = false;
     engine->setExhaustCutout(false);
+    m_intercoolerSpray = false;
+    engine->setIntercoolerSpray(false);
+    engine->setConsequencesEnabled(m_consequences);
+    m_wasOverboost = false;
+    m_wasKnocking = false;
     applyConvolution();
 
     // Carried / saved settings override the script / app defaults: the audio
@@ -687,6 +875,9 @@ void EngineSimApplication::loadEngine(
         if (carryExhaustCutout >= 0) {
             m_exhaustCutout = (carryExhaustCutout != 0);
             engine->setExhaustCutout(m_exhaustCutout);
+        }
+        if (carryTractionControl >= 0.0) {
+            vehicle->setTractionControl(carryTractionControl);
         }
         applyConvolution();
     }
@@ -785,6 +976,15 @@ void EngineSimApplication::loadSettings() {
             m_savedAutoShift = (toNumber(value, -1.0) > 0.5) ? 1 : 0;
         else if (key == "exhaust_cutout")
             m_savedExhaustCutout = (toNumber(value, -1.0) > 0.5) ? 1 : 0;
+        else if (key == "consequences")
+            m_savedConsequences = (toNumber(value, -1.0) > 0.5) ? 1 : 0;
+        else if (key == "traction_control")
+            m_savedTractionControl = std::fmax(0.0,
+                std::fmin(1.0, toNumber(value, -1.0)));
+        else if (key == "theme")
+            m_savedTheme = (int)toNumber(value, -1.0);
+        else if (key == "layout")
+            m_savedLayout = (int)toNumber(value, -1.0);
     }
 }
 
@@ -808,6 +1008,134 @@ void EngineSimApplication::saveSettings() {
 
     file << "auto_shift=" << (m_autoShift ? 1 : 0) << "\n";
     file << "exhaust_cutout=" << (m_exhaustCutout ? 1 : 0) << "\n";
+    file << "consequences=" << (m_consequences ? 1 : 0) << "\n";
+    if (m_vehicle != nullptr) {
+        file << "traction_control=" << m_vehicle->getTractionControl() << "\n";
+    }
+    else if (m_savedTractionControl >= 0.0) {
+        file << "traction_control=" << m_savedTractionControl << "\n";
+    }
+    file << "theme=" << m_themeIndex << "\n";
+    file << "layout=" << m_layoutIndex << "\n";
+}
+
+// -----------------------------------------------------------------------------
+// Themes, layouts ([F4] / [F5]) and the demo engine picker ([ / ])
+// -----------------------------------------------------------------------------
+
+void EngineSimApplication::applyThemeColors(int index) {
+    const int i = ((index % ThemeCount) + ThemeCount) % ThemeCount;
+    const ThemePreset &t = ThemePresets[i];
+
+    m_applicationSettings.colorBackground = t.background;
+    m_applicationSettings.colorForeground = t.foreground;
+    m_applicationSettings.colorShadow = t.shadow;
+    m_applicationSettings.colorHighlight1 = t.highlight1;
+    m_applicationSettings.colorHighlight2 = t.highlight2;
+    m_applicationSettings.colorPink = t.pink;
+    m_applicationSettings.colorRed = t.red;
+    m_applicationSettings.colorOrange = t.orange;
+    m_applicationSettings.colorYellow = t.yellow;
+    m_applicationSettings.colorBlue = t.blue;
+    m_applicationSettings.colorGreen = t.green;
+
+    m_background = ysColor::srgbiToLinear(t.background);
+    m_foreground = ysColor::srgbiToLinear(t.foreground);
+    m_shadow = ysColor::srgbiToLinear(t.shadow);
+    m_highlight1 = ysColor::srgbiToLinear(t.highlight1);
+    m_highlight2 = ysColor::srgbiToLinear(t.highlight2);
+    m_pink = ysColor::srgbiToLinear(t.pink);
+    m_red = ysColor::srgbiToLinear(t.red);
+    m_orange = ysColor::srgbiToLinear(t.orange);
+    m_yellow = ysColor::srgbiToLinear(t.yellow);
+    m_blue = ysColor::srgbiToLinear(t.blue);
+    m_green = ysColor::srgbiToLinear(t.green);
+}
+
+int EngineSimApplication::findMatchingTheme() const {
+    for (int i = 0; i < ThemeCount; ++i) {
+        const ThemePreset &t = ThemePresets[i];
+        if (m_applicationSettings.colorBackground == t.background
+            && m_applicationSettings.colorForeground == t.foreground
+            && m_applicationSettings.colorOrange == t.orange)
+        {
+            return i;
+        }
+    }
+    return 0;
+}
+
+void EngineSimApplication::cycleTheme() {
+    m_themeIndex = (m_themeIndex + 1) % ThemeCount;
+    m_savedTheme = m_themeIndex;
+    applyThemeColors(m_themeIndex);
+    m_settingsDirty = true;
+
+    // Rebuild the UI so every gauge picks up the new palette.
+    refreshUserInterface();
+
+    if (m_infoCluster != nullptr) {
+        m_infoCluster->setLogMessage(std::string("THEME: ")
+            + ThemePresets[m_themeIndex].name);
+    }
+}
+
+void EngineSimApplication::cycleLayout() {
+    m_layoutIndex = (m_layoutIndex + 1) % LayoutCount;
+    m_savedLayout = m_layoutIndex;
+    m_settingsDirty = true;
+
+    if (m_infoCluster != nullptr) {
+        m_infoCluster->setLogMessage(std::string("LAYOUT: ")
+            + LayoutPresets[m_layoutIndex].name);
+    }
+}
+
+void EngineSimApplication::cycleDemoEngine(int direction) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+
+    std::vector<fs::path> demos;
+    const fs::path demoDir("../assets/engines/turbo-mod-demos");
+    for (fs::directory_iterator it(demoDir, ec), end;
+        !ec && it != end;
+        it.increment(ec))
+    {
+        if (it->path().extension() == ".mr") demos.push_back(it->path());
+    }
+    std::sort(demos.begin(), demos.end());
+
+    if (demos.empty()) {
+        if (m_infoCluster != nullptr) {
+            m_infoCluster->setLogMessage("NO DEMO ENGINES FOUND");
+        }
+        return;
+    }
+
+    // Which demo is loaded right now?
+    int current = -1;
+    const fs::path loaded = fs::weakly_canonical(fs::path(m_loadedEngineScript), ec);
+    for (int i = 0; i < (int)demos.size(); ++i) {
+        ec.clear();
+        const fs::path demo = fs::weakly_canonical(demos[i], ec);
+        if (!ec && demo == loaded) { current = i; break; }
+    }
+
+    const int count = (int)demos.size();
+    const int next = (current < 0)
+        ? ((direction >= 0) ? 0 : count - 1)
+        : (((current + direction) % count) + count) % count;
+
+    if (loadEngineScriptFile(demos[next].generic_string())) {
+        if (m_infoCluster != nullptr) {
+            m_infoCluster->setLogMessage("DEMO " + std::to_string(next + 1) + "/"
+                + std::to_string(count) + ": " + demos[next].stem().string());
+        }
+    }
+    else if (m_infoCluster != nullptr) {
+        m_infoCluster->setLogMessage("FAILED TO LOAD DEMO: "
+            + demos[next].filename().string());
+    }
 }
 
 void EngineSimApplication::drawGenerated(
@@ -941,6 +1269,16 @@ bool EngineSimApplication::loadScript() {
     if (compiled) {
         const es_script::Compiler::Output output = compiler.execute();
         configure(output.applicationSettings);
+
+        // A theme picked in the game ([F4]) overrides the script's theme;
+        // otherwise remember which built-in theme the script's colors match.
+        if (m_savedTheme >= 0) {
+            m_themeIndex = m_savedTheme % ThemeCount;
+            applyThemeColors(m_themeIndex);
+        }
+        else {
+            m_themeIndex = findMatchingTheme();
+        }
 
         engine = output.engine;
         vehicle = output.vehicle;
@@ -1442,6 +1780,12 @@ void EngineSimApplication::processEngineInput() {
         // (the report is only written when a run reaches the redline).
         if (m_simulator->m_dyno.m_enabled) {
             startDynoRun();
+
+            // Bring the torque/power dyno graph to the front and clear the
+            // previous pull.
+            if (m_oscCluster != nullptr) {
+                m_oscCluster->focusDynoScopes();
+            }
         }
         else {
             cancelDynoRun();
@@ -1517,6 +1861,77 @@ void EngineSimApplication::processEngineInput() {
         m_settingsDirty = true;
         m_infoCluster->setLogMessage(m_autoShift
             ? "AUTO-SHIFT ENABLED" : "AUTO-SHIFT DISABLED");
+    }
+
+    // [ / ] cycle the demo engines in assets/engines/turbo-mod-demos.
+    if (m_engine.ProcessKeyDown(ysKey::Code::OEM_4)) {
+        cycleDemoEngine(-1);
+    }
+    if (m_engine.ProcessKeyDown(ysKey::Code::OEM_6)) {
+        cycleDemoEngine(+1);
+    }
+
+    // [J] consequences pack (knock + overboost cut) on / off.
+    if (m_engine.ProcessKeyDown(ysKey::Code::J)) {
+        m_consequences = !m_consequences;
+        m_savedConsequences = m_consequences ? 1 : 0;
+        m_settingsDirty = true;
+        if (m_iceEngine != nullptr) {
+            m_iceEngine->setConsequencesEnabled(m_consequences);
+        }
+        m_infoCluster->setLogMessage(m_consequences
+            ? "CONSEQUENCES ON (KNOCK + OVERBOOST CUT)"
+            : "CONSEQUENCES OFF (NO KNOCK / BOOST CUT)");
+    }
+
+    // [I] intercooler sprayer on / off.
+    if (m_engine.ProcessKeyDown(ysKey::Code::I)) {
+        m_intercoolerSpray = !m_intercoolerSpray;
+        if (m_iceEngine != nullptr) {
+            m_iceEngine->setIntercoolerSpray(m_intercoolerSpray);
+        }
+        m_infoCluster->setLogMessage(m_intercoolerSpray
+            ? "INTERCOOLER SPRAYER ON" : "INTERCOOLER SPRAYER OFF");
+    }
+
+    // [Left] / [Right] traction control strength (0 .. 1, 10% steps).
+    if (m_vehicle != nullptr) {
+        const bool tcDown = m_engine.ProcessKeyDown(ysKey::Code::Left);
+        const bool tcUp = m_engine.ProcessKeyDown(ysKey::Code::Right);
+        if (tcDown || tcUp) {
+            double tc = std::round(m_vehicle->getTractionControl() * 10.0) / 10.0;
+            tc = std::fmin(1.0, std::fmax(0.0, tc + (tcUp ? 0.1 : -0.1)));
+            m_vehicle->setTractionControl(tc);
+            m_tractionControlUser = tc;
+            m_savedTractionControl = tc;
+            m_settingsDirty = true;
+
+            char buffer[64];
+            snprintf(buffer, sizeof(buffer), "TRACTION CONTROL: %.2f", tc);
+            m_infoCluster->setLogMessage(buffer);
+        }
+    }
+
+    // [F4] cycle the theme, [F5] cycle the layout.
+    if (m_engine.ProcessKeyDown(ysKey::Code::F4)) {
+        cycleTheme();
+    }
+    if (m_engine.ProcessKeyDown(ysKey::Code::F5)) {
+        cycleLayout();
+    }
+
+    // Consequences pack status messages (only on the rising edge).
+    {
+        const bool overboost = m_iceEngine->isOverboostCut();
+        const bool knocking = m_iceEngine->isKnocking();
+        if (overboost && !m_wasOverboost) {
+            m_infoCluster->setLogMessage("OVERBOOST - BOOST CUT!");
+        }
+        else if (knocking && !m_wasKnocking) {
+            m_infoCluster->setLogMessage("KNOCK - SPARK CUT!");
+        }
+        m_wasOverboost = overboost;
+        m_wasKnocking = knocking;
     }
 
     if (m_simulator->m_dyno.m_enabled) {
@@ -1694,52 +2109,82 @@ void EngineSimApplication::renderScene() {
 
     if (m_screen == 0) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
-        Grid grid;
-        grid.v_cells = 2;
-        grid.h_cells = 3;
-        Grid grid3x3;
-        grid3x3.v_cells = 3;
-        grid3x3.h_cells = 3;
-        m_engineView->setDrawFrame(true);
-        m_engineView->setBounds(grid.get(windowBounds, 1, 0, 1, 1));
-        m_engineView->setLocalPosition({ 0, 0 });
 
-        m_rightGaugeCluster->m_bounds = grid.get(windowBounds, 2, 0, 1, 2);
-        m_oscCluster->m_bounds = grid.get(windowBounds, 1, 1);
-        m_performanceCluster->m_bounds = grid3x3.get(windowBounds, 0, 1);
-        m_loadSimulationCluster->m_bounds = grid3x3.get(windowBounds, 0, 2);
-
-        Grid grid1x3;
-        grid1x3.v_cells = 3;
-        grid1x3.h_cells = 1;
-        m_mixerCluster->m_bounds = grid1x3.get(grid3x3.get(windowBounds, 0, 0), 0, 2);
-        m_infoCluster->m_bounds = grid1x3.get(grid3x3.get(windowBounds, 0, 0), 0, 0, 1, 2);
-
-        Grid infoGrid;
-        infoGrid.h_cells = 6;
-        infoGrid.v_cells = 4;
-        const Bounds titleBounds = infoGrid.get(m_infoCluster->m_bounds, 1, 0, 5, 2);
-        // Place the button in the empty area right of the sub-title lines,
-        // below the large "ENGINE SIMULATOR" title text
-        const Bounds buttonArea =
-            titleBounds.verticalSplit(0.0f, 0.55f).horizontalSplit(0.62f, 1.0f);
-        m_loadEngineButton->m_bounds =
-            buttonArea.horizontalSplit(0.0f, 0.48f).inset(5.0f);
-        m_loadEngineButton->setActive(true);
-        m_keybindsButton->m_bounds =
-            buttonArea.horizontalSplit(0.52f, 1.0f).inset(5.0f);
-        m_keybindsButton->setActive(true);
+        // Dash screen: the layout preset ([F5]) decides where everything goes.
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
         m_keybindsPanel->setActive(false);
 
-        m_engineView->setVisible(true);
-        m_rightGaugeCluster->setVisible(true);
-        m_oscCluster->setVisible(true);
-        m_performanceCluster->setVisible(true);
-        m_loadSimulationCluster->setVisible(true);
-        m_mixerCluster->setVisible(true);
-        m_infoCluster->setVisible(true);
+        const LayoutPreset &layout = LayoutPresets[m_layoutIndex];
+        for (int i = 0; i < layout.count; ++i) {
+            const LayoutRect &r = layout.rects[i];
+            const Bounds bounds = windowBounds
+                .horizontalSplit(r.x0, r.x1)
+                .verticalSplit(r.y0, r.y1);
+            switch (r.element) {
+                case LayoutEngine:
+                    m_engineView->setDrawFrame(true);
+                    m_engineView->setBounds(bounds);
+                    m_engineView->setLocalPosition({ 0, 0 });
+                    m_engineView->setVisible(true);
+                    break;
+                case LayoutRight:
+                    m_rightGaugeCluster->m_bounds = bounds;
+                    m_rightGaugeCluster->setVisible(true);
+                    break;
+                case LayoutOsc:
+                    m_oscCluster->m_bounds = bounds;
+                    m_oscCluster->setVisible(true);
+                    break;
+                case LayoutPerf:
+                    m_performanceCluster->m_bounds = bounds;
+                    m_performanceCluster->setVisible(true);
+                    break;
+                case LayoutLoadSim:
+                    m_loadSimulationCluster->m_bounds = bounds;
+                    m_loadSimulationCluster->setVisible(true);
+                    break;
+                case LayoutMixer:
+                    m_mixerCluster->m_bounds = bounds;
+                    m_mixerCluster->setVisible(true);
+                    break;
+                case LayoutInfo:
+                    m_infoCluster->m_bounds = bounds;
+                    m_infoCluster->setVisible(true);
+                    break;
+                default:
+                    break;
+            }
+        }
 
-        m_oscCluster->activate();
+        // LOAD ENGINE / KEYBINDS live in the info cluster when it is shown.
+        if (m_infoCluster->isVisible()) {
+            Grid infoGrid;
+            infoGrid.h_cells = 6;
+            infoGrid.v_cells = 4;
+            const Bounds titleBounds = infoGrid.get(m_infoCluster->m_bounds, 1, 0, 5, 2);
+            // Place the buttons in the empty area right of the sub-title lines,
+            // below the large "ENGINE SIMULATOR" title text
+            const Bounds buttonArea =
+                titleBounds.verticalSplit(0.0f, 0.55f).horizontalSplit(0.62f, 1.0f);
+            m_loadEngineButton->m_bounds =
+                buttonArea.horizontalSplit(0.0f, 0.48f).inset(5.0f);
+            m_loadEngineButton->setActive(true);
+            m_keybindsButton->m_bounds =
+                buttonArea.horizontalSplit(0.52f, 1.0f).inset(5.0f);
+            m_keybindsButton->setActive(true);
+        }
+
+        if (m_oscCluster->isVisible()) {
+            m_oscCluster->activate();
+        }
     }
     else if (m_screen == 1) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });

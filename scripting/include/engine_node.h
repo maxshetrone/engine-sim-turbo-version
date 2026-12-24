@@ -247,6 +247,7 @@ namespace es_script {
             addInput("heat_transfer_coefficient", &m_parameters.heatTransferCoefficient);
             addInput("block_temperature", &m_parameters.blockTemperature);
             addInput("convolution", &m_parameters.convolution);
+            addInput("boost_limit", &m_parameters.boostLimit);
 
             ObjectReferenceNode<EngineNode>::registerInputs();
         }

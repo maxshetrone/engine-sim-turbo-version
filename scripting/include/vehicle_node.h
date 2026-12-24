@@ -45,6 +45,9 @@ namespace es_script {
             addInput("center_of_mass", &m_parameters.centerOfMass);
             addInput("weight_transfer_bias", &m_parameters.weightTransferBias);
 
+            // Traction control strength (0 = off, 0.5 = half, 1 = full)
+            addInput("traction_control", &m_parameters.tractionControl);
+
             ObjectReferenceNode<VehicleNode>::registerInputs();
         }
 

@@ -42,10 +42,16 @@ class PistonEngineSimulator : public Simulator {
 
     protected:
         virtual void simulateStep_() override;
+        virtual void updateDriverAssists(double dt) override;
 
     protected:
         void placeAndInitialize();
         void placeCylinder(int i);
+
+        // Traction control: throttle cut state (0..1) and a short hold timer
+        // so the cut stays latched briefly after a slip event.
+        double m_tractionCut = 0.0;
+        double m_tcHoldTimer = 0.0;
         
     protected:
         virtual void writeToSynthesizer() override;

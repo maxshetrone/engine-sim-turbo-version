@@ -9,18 +9,22 @@ class Vehicle;
 // gearbox) to the vehicle body (body 2, the car reflected through the
 // current gear ratio).
 //
-// The driveline is always positively connected to the car - like stock
-// Engine Simulator 0.1.14a there is no tire-slip model (no wheelspin); the
-// script's friction / weight-transfer inputs are Cosmospeed parameters and
-// are not simulated here.
+// Tire grip: the coupling torque is limited to what the tires can put down,
+// mu * m * g * f (f = sqrt(I / m), the effective radius of the reflected
+// car), using the vehicle's coeff_static_friction while gripped and
+// coeff_dynamic_friction while the tires are spinning. When the engine
+// pushes harder than that, the driveline breaks traction (wheelspin) and the
+// car accelerates on the dynamic grip only. The simulator's traction control
+// (vehicle traction_control) reacts to isSlipping().
 //
 // Rigid mode (simulate_flex off): the driveline and the car are locked
-// together (velocity constraint, unlimited torque).
+// together (velocity constraint) up to the tire grip limit.
 //
 // Flex mode (simulate_flex on): the coupling torque is a torsional
-// spring-damper applied as body torques by DrivelineSpringForce. This
-// constraint row then carries no impulse at all, unless the twist reaches
-// the flex stop (max_flex with limit_flex), where it locks the joint.
+// spring-damper applied as body torques by DrivelineSpringForce; applySpring
+// clamps that torque to the same grip limit. This constraint row then
+// carries no impulse at all, unless the twist reaches the flex stop
+// (max_flex with limit_flex), where it locks the joint.
 class DrivelineConstraint : public atg_scs::Constraint {
     public:
         DrivelineConstraint();
@@ -41,19 +45,32 @@ class DrivelineConstraint : public atg_scs::Constraint {
         void reset() {
             m_twistAngle = 0.0;
             m_locked = false;
+            m_slipping = false;
         }
 
         // Current twist of the driveline, in radians.
         double getTwistAngle() const { return m_twistAngle; }
 
-        // Kept for the test harness; there is no tire slip, so always false.
-        bool isSlipping() const { return false; }
+        // True while the tires are spinning (the coupling is at the grip
+        // limit and the driveline is turning faster than the car).
+        bool isSlipping() const { return m_slipping; }
+
+        // The tire grip torque limit currently applied, in the driveline
+        // frame (N*m); DBL_MAX when no limit applies (no vehicle / neutral).
+        double getGripTorque() const { return m_gripTorque; }
 
     protected:
+        // Tire grip torque limit in the driveline frame. Returns DBL_MAX
+        // when the vehicle body has no valid reflected inertia (e.g. in
+        // neutral before a gear was ever engaged).
+        double computeGripTorque(bool slipping) const;
+
         Vehicle *m_vehicle;
 
         double m_twistAngle;
         bool m_locked;
+        bool m_slipping;
+        double m_gripTorque;
 };
 
 // Force generator for the drivetrain flex spring (vehicle simulate_flex):

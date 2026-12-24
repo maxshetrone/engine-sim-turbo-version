@@ -230,6 +230,11 @@ class Turbocharger {
         // Intercooler heat soak state, 0 (cold) .. 1 (fully heat-soaked)
         double getIntercoolerSoak() const { return m_intercoolerSoak; }
 
+        // Intercooler sprayer ([I] toggle in the app): water sprayed on the
+        // intercooler core cools the heat soak back out quickly.
+        void setIntercoolerSpray(bool spray) { m_intercoolerSpray = spray; }
+        bool getIntercoolerSpray() const { return m_intercoolerSpray; }
+
         // Turbo shaft angular velocity in rad/s and the integrated shaft angle
         double getShaftSpeed() const { return m_shaftSpeed; }
         double getShaftRpm() const;
@@ -268,6 +273,7 @@ class Turbocharger {
         double m_efficiencyScale;
         double m_intercoolerSoak;
         bool m_surging;
+        bool m_intercoolerSpray = false;
 };
 
 #endif /* ATG_ENGINE_SIM_TURBOCHARGER_H */

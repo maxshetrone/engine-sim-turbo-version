@@ -220,6 +220,7 @@ PistonEngineSimulator::PistonEngineSimulator() {
     m_transmission = nullptr;
     m_vehicle = nullptr;
     m_delayFilters = nullptr;
+    m_tractionCut = 0.0;
 
     m_crankConstraints = nullptr;
     m_cylinderWallConstraints = nullptr;
@@ -556,6 +557,33 @@ void PistonEngineSimulator::placeCylinder(int i) {
     piston->m_body.p_x = e_x;
     piston->m_body.p_y = e_y;
     piston->m_body.theta = bank->getAngle() + constants::pi;
+}
+
+void PistonEngineSimulator::updateDriverAssists(double dt) {
+    // Traction control: while the tires spin (the driveline is sliding on the
+    // grip limit), ease the throttle closed by the traction_control strength
+    // (0 = off, 0.5 = half, 1 = full), and let it back in once the tires grip.
+    if (m_engine == nullptr || m_vehicle == nullptr) return;
+
+    const double tc = std::fmin(1.0, std::fmax(0.0, m_vehicle->getTractionControl()));
+    if (tc <= 0.0) {
+        m_tractionCut = 0.0;
+        m_engine->setTractionCut(0.0);
+        return;
+    }
+
+    const bool slipping = m_drivelineConstraint.isSlipping();
+    if (slipping) {
+        m_tcHoldTimer = 0.30; // keep the cut latched after a slip event
+    }
+    else if (m_tcHoldTimer > 0.0) {
+        m_tcHoldTimer -= dt;
+    }
+
+    const double target = (slipping || m_tcHoldTimer > 0.0) ? tc : 0.0;
+    const double tau = slipping ? 0.02 : 0.12; // cut fast, recover smoothly
+    m_tractionCut += (target - m_tractionCut) * (dt / (tau + dt));
+    m_engine->setTractionCut(m_tractionCut);
 }
 
 void PistonEngineSimulator::simulateStep_() {

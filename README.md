@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.3.2** — the version string lives in
+**Current release: v1.4.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -94,9 +94,10 @@ repository).
   next to the exe and restores them on the next start: volume `[Z]`,
   convolution `[X]`, high-frequency gain `[C]`, low-frequency noise `[V]`,
   high-frequency noise `[B]`, simulation frequency `[N]`, auto-shift `[P]`,
-  exhaust cutout `[O]`, and the loaded engine. If the saved engine no longer
-  exists the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no engine
-  (pick another engine with LOAD ENGINE).
+  exhaust cutout `[O]`, the consequences toggle `[J]`, traction control,
+  theme `[F4]`, layout `[F5]`, and the loaded engine. If the saved engine no
+  longer exists the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no
+  engine (pick another engine with LOAD ENGINE).
 - **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
   rpm live in the app (100 rpm steps, hold `[Shift]` for 500).
 - **Electronic boost control (EBC)** — `boost_controller`, gain, response
@@ -104,8 +105,29 @@ repository).
 - **Flex clutch** — `simulate_flex`, `max_clutch_flex`, `clutch_stiffness`,
   `clutch_damping` on `transmission(...)` (spring-damper clutch disc).
 - **Vehicle** — drivetrain flex spring (`simulate_flex` on `vehicle(...)`)
-  and brakes (hold `.` in the app). The drive model matches stock 0.1.14a:
-  the driveline is always locked to the car (no tire slip).
+  and brakes (hold `.` in the app).
+- **Wheelspin & traction control (new in v1.4.0)** — the tires now have a
+  grip limit (`coeff_static_friction` / `coeff_dynamic_friction` x the car's
+  weight reflected through the gearing): launch harder than that and the
+  tires spin. `traction_control` (0..1, on `vehicle(...)`) eases the throttle
+  closed while the tires spin — `[Left]` / `[Right]` adjust it live (0.50 =
+  half, 1.00 = full traction control) and the value is saved.
+- **Consequences pack (new in v1.4.0)** — `boost_limit` on `engine(...)`
+  (overboost protection cuts spark above the limit) and `octane` on
+  `fuel(...)` (knock drops sparks when the charge pressure/temperature
+  outruns the fuel). `[J]` turns the whole pack off/on for tuning.
+- **Themes & layouts (new in v1.4.0)** — `[F4]` cycles six color themes
+  (Default, Amateur, Bubble Gum, Minimalistic, Night Vision, Paper) and
+  `[F5]` cycles 14 dash layouts (Default, Engine Wall, Dyno Sheet, Half &
+  Half, Engine Top, Right Column, Wide Engine, Center Stage, Left Dash,
+  Bottom Dash, Dyno + Engine, Tiny Tach, Tuner, Tach Only).
+- **Demo picker (new in v1.4.0)** — `[` / `]` load the previous/next demo
+  engine from `assets/engines/turbo-mod-demos/`.
+- **Dashboard extras (new in v1.4.0)** — EGT (exhaust gas temperature) and
+  exhaust backpressure gauges on the right cluster, and an intercooler
+  sprayer `[I]` that cools the intercooler heat soak back out.
+- **Dyno pull graph** — engaging the dyno `[D]` brings the torque/power
+  graph to the front of the oscilloscope and clears the previous pull.
 - **Engine thermal model** — `heat_transfer_coefficient`, `block_temperature`
   on `engine(...)` and the `celcius(...)` script helper.
 - **Exhaust audio depth** — `convolution` amount on `engine(...)`, exhaust
@@ -215,7 +237,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.3.2.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.4.0.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source). When a new zip is built, older `ES2D-Turbo-*.zip` files in
 `release/` are moved into `release/old_versions/` automatically, so

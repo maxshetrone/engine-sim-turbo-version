@@ -3,6 +3,7 @@
 #include "../include/units.h"
 #include "../include/gauge.h"
 #include "../include/constants.h"
+#include "../include/turbocharger.h"
 #include "../include/engine_sim_application.h"
 
 #include <cmath>
@@ -19,6 +20,8 @@ RightGaugeCluster::RightGaugeCluster() {
     m_boostGauge = nullptr;
     m_volumetricEffGauge = nullptr;
     m_intakeCfmGauge = nullptr;
+    m_egtGauge = nullptr;
+    m_backpressureGauge = nullptr;
     m_combusionChamberStatus = nullptr;
     m_throttleDisplay = nullptr;
     m_fuelCluster = nullptr;
@@ -39,6 +42,8 @@ void RightGaugeCluster::initialize(EngineSimApplication *app) {
     m_boostGauge = addElement<LabeledGauge>();
     m_intakeCfmGauge = addElement<LabeledGauge>();
     m_volumetricEffGauge = addElement<LabeledGauge>();
+    m_egtGauge = addElement<LabeledGauge>();
+    m_backpressureGauge = addElement<LabeledGauge>();
     m_combusionChamberStatus = addElement<FiringOrderDisplay>();
     m_throttleDisplay = addElement<ThrottleDisplay>();
     m_afrCluster = addElement<AfrCluster>();
@@ -143,6 +148,57 @@ void RightGaugeCluster::initialize(EngineSimApplication *app) {
     m_boostGauge->m_gauge->setBand(
         { m_app->getOrange(), 30, 45, 3.0f, 6.0f, shortenAngle, shortenAngle }, 2);
     m_boostGauge->m_gauge->setBand(
+        { m_app->getRed(), 45, 60, 3.0f, 6.0f, shortenAngle, shortenAngle }, 3);
+
+    // Exhaust gas temperature (average of the exhaust systems).
+    m_egtGauge->m_title = "EGT";
+    m_egtGauge->m_unit = "F";
+    m_egtGauge->m_precision = 0;
+    m_egtGauge->setLocalPosition({ 0, 0 });
+    m_egtGauge->m_gauge->m_min = 0;
+    m_egtGauge->m_gauge->m_max = 2000;
+    m_egtGauge->m_gauge->m_minorStep = 50;
+    m_egtGauge->m_gauge->m_majorStep = 200;
+    m_egtGauge->m_gauge->m_maxMinorTick = INT_MAX;
+    m_egtGauge->m_gauge->m_thetaMin = (float)constants::pi * 1.2f;
+    m_egtGauge->m_gauge->m_thetaMax = -(float)constants::pi * 0.2f;
+    m_egtGauge->m_gauge->m_needleWidth = 4.0f;
+    m_egtGauge->m_gauge->m_gamma = 1.0f;
+    m_egtGauge->m_gauge->m_needleKs = 1000.0f;
+    m_egtGauge->m_gauge->m_needleKd = 50.0f;
+    m_egtGauge->m_gauge->setBandCount(3);
+    m_egtGauge->m_gauge->setBand(
+        { m_app->getForegroundColor(), 400, 1400, 3.0f, 6.0f, shortenAngle, shortenAngle }, 0);
+    m_egtGauge->m_gauge->setBand(
+        { m_app->getOrange(), 1400, 1700, 3.0f, 6.0f, shortenAngle, shortenAngle }, 1);
+    m_egtGauge->m_gauge->setBand(
+        { m_app->getRed(), 1700, 2000, 3.0f, 6.0f, shortenAngle, shortenAngle }, 2);
+
+    // Exhaust backpressure: modeled turbine inlet pressure above ambient.
+    // (Short title: the gauges sit side by side in half-width boxes.)
+    m_backpressureGauge->m_title = "BACKPR.";
+    m_backpressureGauge->m_unit = "psi";
+    m_backpressureGauge->m_precision = 0;
+    m_backpressureGauge->setLocalPosition({ 0, 0 });
+    m_backpressureGauge->m_gauge->m_min = 0;
+    m_backpressureGauge->m_gauge->m_max = 60;
+    m_backpressureGauge->m_gauge->m_minorStep = 5;
+    m_backpressureGauge->m_gauge->m_majorStep = 10;
+    m_backpressureGauge->m_gauge->m_maxMinorTick = INT_MAX;
+    m_backpressureGauge->m_gauge->m_thetaMin = (float)constants::pi * 1.2f;
+    m_backpressureGauge->m_gauge->m_thetaMax = -(float)constants::pi * 0.2f;
+    m_backpressureGauge->m_gauge->m_needleWidth = 4.0f;
+    m_backpressureGauge->m_gauge->m_gamma = 1.0f;
+    m_backpressureGauge->m_gauge->m_needleKs = 1000.0f;
+    m_backpressureGauge->m_gauge->m_needleKd = 50.0f;
+    m_backpressureGauge->m_gauge->setBandCount(4);
+    m_backpressureGauge->m_gauge->setBand(
+        { m_app->getBlue(), 0, 15, 3.0f, 6.0f, shortenAngle, shortenAngle }, 0);
+    m_backpressureGauge->m_gauge->setBand(
+        { m_app->getForegroundColor(), 15, 30, 3.0f, 6.0f, shortenAngle, shortenAngle }, 1);
+    m_backpressureGauge->m_gauge->setBand(
+        { m_app->getOrange(), 30, 45, 3.0f, 6.0f, shortenAngle, shortenAngle }, 2);
+    m_backpressureGauge->m_gauge->setBand(
         { m_app->getRed(), 45, 60, 3.0f, 6.0f, shortenAngle, shortenAngle }, 3);
 
     m_volumetricEffGauge->m_title = "VOLUMETRIC EFF.";
@@ -279,7 +335,42 @@ void RightGaugeCluster::renderTachSpeedCluster(const Bounds &bounds) {
         : (float)units::convert(std::abs(getSpeed()), units::km / units::hour);
 
 
-    m_combusionChamberStatus->m_bounds = right;
+    // Right column: the firing-order display on top, the exhaust sensors
+    // (EGT + backpressure) in the bottom strip.
+    const Bounds statusArea = right.verticalSplit(0.30f, 1.0f);
+    m_combusionChamberStatus->m_bounds = statusArea;
+
+    const Bounds sensorRow = right.verticalSplit(0.0f, 0.30f);
+    m_egtGauge->m_bounds = sensorRow.horizontalSplit(0.0f, 0.5f);
+    m_backpressureGauge->m_bounds = sensorRow.horizontalSplit(0.5f, 1.0f);
+
+    // EGT: average exhaust gas temperature (K -> degF).
+    double egtK = 0.0;
+    int exhaustCount = 0;
+    if (m_engine != nullptr) {
+        exhaustCount = m_engine->getExhaustSystemCount();
+        for (int i = 0; i < exhaustCount; ++i) {
+            egtK += m_engine->getExhaustSystem(i)->getSystem()->temperature();
+        }
+    }
+    if (exhaustCount > 0) egtK /= exhaustCount;
+    else egtK = 298.15;
+    m_egtGauge->m_gauge->m_value =
+        (float)((egtK - 273.15) * 9.0 / 5.0 + 32.0);
+
+    // Backpressure: the highest turbine inlet pressure above ambient.
+    double backpressure = 0.0;
+    if (m_engine != nullptr) {
+        for (int i = 0; i < m_engine->getTurbochargerCount(); ++i) {
+            Turbocharger *turbo = m_engine->getTurbocharger(i);
+            if (turbo == nullptr || !turbo->isEnabled()) continue;
+            backpressure = std::fmax(backpressure,
+                turbo->getTurbinePressure()
+                - units::pressure(1.0, units::atm));
+        }
+    }
+    m_backpressureGauge->m_gauge->m_value =
+        (float)units::convert(std::fmax(backpressure, 0.0), units::psi);
 }
 
 void RightGaugeCluster::renderFuelAirCluster(const Bounds &bounds) {

@@ -121,13 +121,15 @@ int main() {
                 if (t != nullptr) totalBoost += t->getBoost();
             }
 
-            printf("t=%5.1fs rpm=%7.1f manifold=%7.2f kPa  boostSum=%6.3f bar  torque=%5.1f Nm  power=%4.0f hp\n",
+            printf("t=%5.1fs rpm=%7.1f manifold=%7.2f kPa  boostSum=%6.3f bar  torque=%5.1f Nm  power=%4.0f hp  bo=%d ko=%d\n",
                 frame * dt,
                 engine->getRpm(),
                 engine->getManifoldPressure() / 1000.0,
                 totalBoost / 100000.0,
                 sim->getFilteredDynoTorque(),
-                sim->getDynoPower() / 745.7);
+                sim->getDynoPower() / 745.7,
+                engine->isOverboostCut() ? 1 : 0,
+                engine->isKnocking() ? 1 : 0);
         }
     }
 
@@ -794,6 +796,39 @@ int main() {
             slipFrames, sim->getVehicle()->getSpeed() * 3.6,
             maxTwist * 180.0 / 3.14159265358979323846);
 
+        trans->setClutchPressure(0.0);
+        engine->setSpeedControl(0.0);
+    }
+
+    // Traction control check: same 1st-gear WOT launch with TC at full (1.0).
+    {
+        Transmission *trans = sim->getTransmission();
+        PistonEngineSimulator *pSim = static_cast<PistonEngineSimulator *>(sim);
+        DrivelineConstraint *driveline = pSim->getDrivelineConstraint();
+
+        sim->getVehicle()->setBrake(1.0);
+        for (int frame = 0; frame < 60 * 4; ++frame) {
+            sim->startFrame(dt);
+            while (sim->simulateStep()) { }
+            sim->endFrame();
+        }
+        sim->getVehicle()->setBrake(0.0);
+        sim->getVehicle()->setTractionControl(1.0);
+
+        trans->setClutchPressure(1.0);
+        engine->setSpeedControl(1.0);
+        int slipFrames = 0;
+        for (int frame = 0; frame < 60 * 2; ++frame) {
+            sim->startFrame(dt);
+            while (sim->simulateStep()) { }
+            sim->endFrame();
+
+            if (driveline->isSlipping()) ++slipFrames;
+        }
+        printf("traction control check (1st, WOT launch, TC 1.0): wheelspin %d/120 frames, speed %.1f km/h\n",
+            slipFrames, sim->getVehicle()->getSpeed() * 3.6);
+
+        sim->getVehicle()->setTractionControl(0.0);
         trans->setClutchPressure(0.0);
         engine->setSpeedControl(0.0);
     }

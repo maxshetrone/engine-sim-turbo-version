@@ -9,6 +9,34 @@ DrivelineConstraint::DrivelineConstraint() : Constraint(1, 2) {
     m_vehicle = nullptr;
     m_twistAngle = 0.0;
     m_locked = false;
+    m_slipping = false;
+    m_gripTorque = DBL_MAX;
+}
+
+double DrivelineConstraint::computeGripTorque(bool slipping) const {
+    if (m_vehicle == nullptr) return DBL_MAX;
+
+    atg_scs::RigidBody *vehicleBody = m_bodies[1];
+    if (vehicleBody == nullptr) return DBL_MAX;
+
+    // The vehicle body's inertia is the car reflected through the current
+    // gear: I = m * f^2, with f the effective radius (f = tire_radius /
+    // (diff_ratio * gear_ratio)). Grip torque in this frame:
+    //   T = mu * N * f = mu * (m * g) * sqrt(I / m) = mu * g * sqrt(m * I)
+    const double m = vehicleBody->m;
+    const double I = vehicleBody->I;
+    if (m <= 1.5 || I <= 1.0e-9) {
+        // Neutral / placeholder inertia: nothing meaningful to limit grip
+        // against (the clutch is disconnected in neutral anyway).
+        return DBL_MAX;
+    }
+
+    const double mu = slipping
+        ? m_vehicle->getCoeffDynamicFriction()
+        : m_vehicle->getCoeffStaticFriction();
+    if (mu <= 0.0) return DBL_MAX;
+
+    return mu * 9.81 * std::sqrt(m * I);
 }
 
 DrivelineConstraint::~DrivelineConstraint() {
@@ -62,9 +90,25 @@ void DrivelineConstraint::applySpring(atg_scs::SystemState *system) {
     // Spring-damper torque. Forward motion is negative rotation in this
     // simulator, so a driving (negative omegaRel) twist produces a negative
     // torque, which is applied to the car and reacted on the driveline.
-    const double torque =
+    double torque =
         m_vehicle->getStiffness() * m_twistAngle
         + m_vehicle->getDamping() * omegaRel;
+
+    // Tire grip: the driveline can only push as hard as the tires grip. When
+    // the spring torque exceeds the static grip the tires spin and only the
+    // dynamic grip is transmitted.
+    const double gripStatic = computeGripTorque(false);
+    if (gripStatic < DBL_MAX) {
+        const double magnitude = std::fabs(torque);
+        m_slipping = (magnitude > gripStatic);
+        const double grip = m_slipping
+            ? computeGripTorque(true)
+            : gripStatic;
+        m_gripTorque = grip;
+        if (magnitude > grip) {
+            torque = (torque < 0.0) ? -grip : grip;
+        }
+    }
 
     system->t[iDl] -= torque;
     system->t[iV] += torque;
@@ -100,6 +144,46 @@ void DrivelineConstraint::calculate(
         // torque; this row carries no impulse (limits [0, 0]) unless the
         // twist is against the flex stop, where it locks the joint.
         limit = 0.0;
+    }
+    else if (!m_locked) {
+        // Rigid mode: lock the driveline to the car up to the tire grip
+        // limit. The torque delivered last step tells whether the tires were
+        // at (or past) the grip limit; while they spin only the dynamic grip
+        // is available, and they grip again once the coupling torque drops
+        // below it and the wheels have caught up with the road.
+        const double gripStatic = computeGripTorque(false);
+        if (gripStatic < DBL_MAX) {
+            const double gripDynamic = computeGripTorque(true);
+            const double appliedTorque = std::fabs(F_t[0][1]);
+
+            double slipSpeed = 0.0;
+            if (m_bodies[0] != nullptr && m_bodies[1] != nullptr) {
+                const int iDl = m_bodies[0]->index;
+                const int iV = m_bodies[1]->index;
+                if (iDl >= 0 && iV >= 0 && iDl < state->n && iV < state->n) {
+                    slipSpeed = state->v_theta[iDl] - state->v_theta[iV];
+                }
+            }
+
+            if (!m_slipping) {
+                if (appliedTorque >= gripStatic * 0.98) {
+                    m_slipping = true;
+                }
+            }
+            else if (appliedTorque < gripDynamic * 0.98
+                && std::fabs(slipSpeed) < 1.0)
+            {
+                m_slipping = false;
+            }
+
+            m_gripTorque = m_slipping ? gripDynamic : gripStatic;
+            limit = m_gripTorque;
+        }
+        else {
+            m_slipping = false;
+            m_gripTorque = DBL_MAX;
+            limit = DBL_MAX;
+        }
     }
 
     output->limits[0][0] = -limit;

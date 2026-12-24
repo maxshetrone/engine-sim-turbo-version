@@ -83,6 +83,10 @@ public:
 protected:
     void initializeSynthesizer();
     virtual void simulateStep_();
+    // Driver assists (traction control): called every physics step after the
+    // transmission update; the piston engine simulator eases the throttle
+    // closed while the tires spin.
+    virtual void updateDriverAssists(double dt) { /* void */ }
     virtual void writeToSynthesizer() = 0;
 
     atg_scs::RigidBodySystem *m_system;

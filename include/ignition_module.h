@@ -46,6 +46,12 @@ class IgnitionModule : public Part {
         // rev limiter cuts in at twoStepRpm instead of the normal rev limit.
         bool m_twoStepActive = false;
 
+        // Consequences pack cuts (set by the engine every update):
+        // m_boostCut = overboost protection is cutting spark (all sparks),
+        // m_knockCut = fraction (0..1) of sparks dropped because of knock.
+        bool m_boostCut = false;
+        double m_knockCut = 0.0;
+
         double getTwoStepRpm() const { return m_twoStepRpm; }
         void setTwoStepRpm(double rpm) { m_twoStepRpm = rpm; }
 
@@ -62,6 +68,7 @@ class IgnitionModule : public Part {
         double m_revLimitTimer;
         double m_limiterDuration;
         double m_twoStepRpm;
+        int m_sparkCounter = 0;
 };
 
 #endif /* ATG_ENGINE_SIM_IGNITION_MODULE_H */

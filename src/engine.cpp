@@ -112,6 +112,13 @@ void Engine::initialize(const Parameters &params) {
     m_waterMethRemaining = params.waterMethTankCapacity;
     m_waterMethFlow = 0.0;
 
+    m_boostLimit = params.boostLimit;
+    m_consequencesEnabled = true;
+    m_overboostCut = false;
+    m_knocking = false;
+    m_knockLevel = 0.0;
+    m_tractionCut = 0.0;
+
     m_crankshafts = new Crankshaft[m_crankshaftCount];
     m_cylinderBanks = new CylinderBank[m_cylinderBankCount];
     m_heads = new CylinderHead[m_cylinderBankCount];
@@ -355,6 +362,13 @@ double Engine::getIntakeFlowRate() const {
 void Engine::update(double dt) {
     m_throttle->update(dt, this);
 
+    if (m_tractionCut > 0.0) {
+        // Traction control: eases the throttle plate toward closed (through
+        // setThrottle so the intakes see the cut too).
+        setThrottle(std::fmin(1.0,
+            m_throttleValue + (1.0 - m_throttleValue) * m_tractionCut));
+    }
+
     updateTurbochargers(dt);
 }
 
@@ -466,6 +480,55 @@ void Engine::updateTurbochargers(double dt) {
     chargeTemperature -= m_fuel.getChargeCooling();
     chargeTemperature = std::fmax(chargeTemperature, 120.0);
 
+    // ---- Consequences pack: overboost protection & knock ------------------
+    // Turned off with the app's [J] toggle (for tuning without the cuts).
+    if (!m_consequencesEnabled) {
+        m_overboostCut = false;
+        m_knocking = false;
+        m_knockLevel = 0.0;
+    }
+    else {
+        // Overboost protection: above boost_limit the ECU cuts spark until
+        // the boost falls back below 90% of the limit (hysteresis).
+        const double boost = chargePressure - ambientPressure;
+        if (m_boostLimit > 0.0) {
+            if (boost > m_boostLimit) {
+                m_overboostCut = true;
+            }
+            else if (boost < m_boostLimit * 0.90) {
+                m_overboostCut = false;
+            }
+        }
+        else {
+            m_overboostCut = false;
+        }
+
+        // Knock: when the charge pressure ratio and the charge temperature
+        // get too high for the fuel's octane rating (0 = model off), the
+        // engine knocks - the ignition module drops sparks.
+        m_knocking = false;
+        m_knockLevel = 0.0;
+        const double octane = m_fuel.getOctane();
+        if (octane > 0.0 && chargePressure > ambientPressure) {
+            const double pressureRatio = chargePressure / ambientPressure;
+            const double tempRatio = chargeTemperature / 298.15;
+            const double knockIndex =
+                (pressureRatio - 1.0) * tempRatio * tempRatio;
+            const double threshold = 0.0137 * octane;
+            if (knockIndex > threshold) {
+                m_knocking = true;
+                m_knockLevel = std::fmin(1.0,
+                    (knockIndex - threshold) / threshold);
+            }
+        }
+    }
+
+    // Hand the cuts to the ignition module (spark cut = the power cut).
+    m_ignitionModule.m_boostCut = m_overboostCut;
+    m_ignitionModule.m_knockCut = m_knocking
+        ? std::fmin(0.85, 0.3 + 0.7 * m_knockLevel)
+        : 0.0;
+
     for (int i = 0; i < m_intakeCount; ++i) {
         m_intakes[i].m_chargePressure = chargePressure;
         m_intakes[i].m_chargeTemperature = chargeTemperature;
@@ -476,6 +539,15 @@ void Engine::setExhaustCutout(bool cutout) {
     m_exhaustCutout = cutout;
     for (int i = 0; i < m_exhaustSystemCount; ++i) {
         m_exhaustSystems[i].setCutout(cutout);
+    }
+}
+
+void Engine::setIntercoolerSpray(bool spray) {
+    m_intercoolerSpray = spray;
+    for (int i = 0; i < m_turbochargerCount; ++i) {
+        if (m_turbochargers[i] != nullptr) {
+            m_turbochargers[i]->setIntercoolerSpray(spray);
+        }
     }
 }
 

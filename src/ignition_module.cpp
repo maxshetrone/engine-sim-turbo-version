@@ -55,7 +55,7 @@ void IgnitionModule::reset() {
 void IgnitionModule::update(double dt) {
     const double cycleAngle = m_crankshaft->getCycleAngle();
 
-    if (m_enabled && m_revLimitTimer == 0) {
+    if (m_enabled && m_revLimitTimer == 0 && !m_boostCut) {
         const double fourPi = 4 * constants::pi;
         const double advance = getTimingAdvance();
 
@@ -64,6 +64,15 @@ void IgnitionModule::update(double dt) {
             const double r0 = m_lastCrankshaftAngle;
             double r1 = cycleAngle;
 
+            // Knock: drop a fraction of the sparks (stutter + power loss).
+            bool fires = m_plugs[i].enabled;
+            if (m_knockCut > 0.0) {
+                ++m_sparkCounter;
+                if ((m_sparkCounter % 100) < (int)(m_knockCut * 100.0)) {
+                    fires = false;
+                }
+            }
+
             if (m_crankshaft->m_body.v_theta < 0) {
                 if (r1 < r0) {
                     r1 += fourPi;
@@ -71,7 +80,7 @@ void IgnitionModule::update(double dt) {
                 }
 
                 if (adjustedAngle >= r0 && adjustedAngle < r1) {
-                    m_plugs[i].ignitionEvent = m_plugs[i].enabled;
+                    m_plugs[i].ignitionEvent = fires;
                 }
             }
             else {
@@ -81,7 +90,7 @@ void IgnitionModule::update(double dt) {
                 }
 
                 if (adjustedAngle >= r1 && adjustedAngle < r0) {
-                    m_plugs[i].ignitionEvent = m_plugs[i].enabled;
+                    m_plugs[i].ignitionEvent = fires;
                 }
             }
         }

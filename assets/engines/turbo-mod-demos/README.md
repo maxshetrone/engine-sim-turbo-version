@@ -14,7 +14,7 @@ spool-up / whine).
 | `05_v6_twin_screw.mr` | Generic 60° V6 | Twin-screw supercharger — instant linear boost, better efficiency | `supercharger: supercharger(type: "twin-screw", ...)` |
 | `06_merlin_centrifugal.mr` | Merlin V12 | Centrifugal supercharger — instant boost that grows with rpm² | `supercharger: supercharger(type: "centrifugal", ...)` |
 | `07_twincharged_v6.mr` | Generic 60° V6 | Twincharged — belt blower + turbo in series, blower bypass valve, electronic boost control, flex clutch | `twincharged: twincharged(supercharger: ..., turbocharger: ...)` |
-| `08_vehicle_dynamics.mr` | Generic 60° V6 | Vehicle dynamics — driveline flex, brakes (+ Cosmospeed grip inputs, not simulated) | `vehicle(simulate_flex: true, stiffness: 40, ...)` |
+| `08_vehicle_dynamics.mr` | Generic 60° V6 | Vehicle dynamics — driveline flex, brakes, tire grip inputs (wheelspin since v1.4.0; `traction_control` optional) | `vehicle(simulate_flex: true, stiffness: 40, ...)` |
 | `10_sequential_turbo_water_meth.mr` | 2JZ inline-6 | Sequential twin-turbo (primary + pre-spooled secondary, transition rpm), water-methanol injection, E85 fuel, external wastegate screamer, boost creep, exhaust backpressure, surge tuning | `sequential_turbo: sequential_turbo(...)`, `water_meth: water_meth(...)`, `fuel: e85_fuel()` |
 | `11_compound_turbo_v6.mr` | Generic 60° V6 | Compound turbos — low-pressure + high-pressure turbo in series (pressure ratios multiply), water-air intercooler, external wastegate | `compound_turbo: compound_turbo(...)`, `intercooler_water_air: true` |
 | `09_thermal_and_exhaust.mr` | Generic 60° V6 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
@@ -86,12 +86,16 @@ wind-up and a softer clutch feel; the disc locks once the twist hits
   flex clutch, but on the vehicle side: the driveline is connected to the car
   through a torsional spring-damper instead of a rigid link, so launches wind
   the driveline up against the car. The 08 demo runs 40 lb_ft/deg, 2.0 deg cap.
-- **Cosmospeed parameters** - `coeff_static_friction`, `coeff_dynamic_friction`,
-  `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias`. These are
-  accepted and stored for compatibility with stock 0.1.14a scripts, but the
-  ES vehicle model does not simulate tire slip: there is no wheelspin, the
-  driveline is always locked to the car (exactly like stock 0.1.14a, where
-  these are Cosmospeed parameters).
+- **Tire grip** - `coeff_static_friction` and `coeff_dynamic_friction` now
+  limit the driveline's coupling torque (mu x m g x the effective radius of
+  the car through the current gear): push harder than the static grip and
+  the tires spin on the dynamic grip (wheelspin, v1.4.0). `traction_control`
+  (0..1) is the traction control strength: while the tires spin the
+  simulator eases the throttle closed by that fraction (0.5 = half,
+  1.0 = full). Adjust live with `[Left]` / `[Right]`.
+  `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` are
+  accepted for compatibility with stock 0.1.14a scripts (weight transfer is
+  not simulated - the normal load is m g).
 - **Brakes** - `max_brake_force` (N) and `max_brake_torque` (lb_ft). Hold
   `[.]` in the app to brake; the braking force is the smaller of the force cap
   and the torque cap converted through the tire radius.
@@ -112,6 +116,26 @@ loses less heat and makes more power; a higher coefficient loses more.
   below atmospheric and gas is drawn back in through the tailpipe, this sets
   how much of that is fresh air with oxygen (0 = inert gas only, 1 = air).
   Oxygen in the exhaust enables afterfire/burble behaviour.
+
+**v1.4.0 — consequences pack, wheelspin + TC, themes & layouts, demo picker:**
+
+- **Consequences pack** (toggle with `[J]`):
+  - `boost_limit` on `engine(...)` — overboost protection: above the limit
+    (Pa above ambient) the ECU cuts spark until the boost falls back below
+    90% of it. 0 = off.
+  - `octane` on `fuel(...)` — knock model: knock starts when
+    `(pressure ratio - 1) x (charge temp / 298 K)^2` exceeds
+    `0.0137 x octane`; a knocking engine drops up to 85% of its sparks.
+    0 = off for that fuel (the fuel presets set 91 / 100 / 105 / 120).
+  - `[J]` turns the whole pack off/on for tuning.
+- **Wheelspin & traction control** — tires have a grip limit now
+  (`coeff_static_friction` / `coeff_dynamic_friction`), `traction_control`
+  (0..1) on `vehicle(...)`, `[Left]` / `[Right]` adjust it live.
+- **Themes & layouts** — `[F4]` cycles the six color themes; `[F5]` cycles
+  14 dash layouts.
+- **Demo picker** — `[` / `]` loads the previous / next demo engine.
+- **Dashboard extras** — EGT + backpressure gauges (right cluster),
+  intercooler sprayer `[I]`, dyno graph auto-focus on `[D]`.
 
 **v1.3.0 — compressor map, compound turbos, heat soak, auto-shift, cutout:**
 

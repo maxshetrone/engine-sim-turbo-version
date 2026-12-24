@@ -1,6 +1,6 @@
 # ES2D Turbo Version — Script Reference
 
-Every script value of the **ES2D Turbo Version** of Engine Simulator (v1.2.0):
+Every script value of the **ES2D Turbo Version** of Engine Simulator (v1.4.0):
 what each node / input is, its default, and what it does to the engine.
 
 This is the in-repo version of what the Engine Maker web tool showed in its
@@ -87,6 +87,7 @@ curve (used for port flow, timing advance, fuel turbulence);
 | `heat_transfer_coefficient` | `100.0` | chamber wall heat transfer (W/m²K), thermal model |
 | `block_temperature` | `celcius(90)` | wall (block) temperature in K |
 | `convolution` | `1.0` | exhaust impulse-response mix (1 = stock, 0 = dry) |
+| `boost_limit` | `0.0` | **overboost protection** (new in v1.4.0): boost above this (Pa above ambient) makes the ECU cut spark until the boost drops below 90% of the limit. `0` = off. Part of the consequences pack (`[J]` toggles) |
 
 `engine_parameters(...)` carries: `name`, `redline` (6000 rpm), `starter_speed`
 (200 rpm), `starter_torque` (200 lb-ft), `fuel` (`fuel()`).
@@ -110,15 +111,23 @@ curve (used for port flow, timing advance, fuel turbulence);
 | `max_turbulence_effect` | `2.0` | turbulence boost on flame speed |
 | `max_dilution_effect` | `10.0` | how much exhaust dilution slows the burn |
 | `charge_cooling` | `0.0` | **evaporative charge cooling in K** — cools the intake charge (denser -> more power) |
+| `octane` | `0.0` | **octane rating for the knock model** (new in v1.4.0): knock starts when `(pressure ratio − 1) × (charge temp / 298.15)²` exceeds `0.0137 × octane`. `0` = knock model off for this fuel |
 
 **Fuel presets** (`es/part-library/parts/fuels.mr`, use as `fuel: e85_fuel()`):
 
-| Preset | Energy | AFR | Max burn eff. | Charge cooling |
-|---|---|---|---|---|
-| `pump_gasoline_fuel()` | 48.1 kJ/g | 12.5 | 0.80 | 0 K |
-| `race_gas_fuel()` — 100 octane | 48.6 kJ/g | 12.2 | 0.92 | 3 K |
-| `e85_fuel()` — 85% ethanol | 33.2 kJ/g | 8.3 | 0.90 | 12 K |
-| `methanol_fuel()` — M100 | 19.9 kJ/g | 5.5 | 1.00 | 25 K |
+| Preset | Energy | AFR | Max burn eff. | Charge cooling | Octane |
+|---|---|---|---|---|---|
+| `pump_gasoline_fuel()` | 48.1 kJ/g | 12.5 | 0.80 | 0 K | 91 |
+| `race_gas_fuel()` — 100 octane | 48.6 kJ/g | 12.2 | 0.92 | 3 K | 100 |
+| `e85_fuel()` — 85% ethanol | 33.2 kJ/g | 8.3 | 0.90 | 12 K | 105 |
+| `methanol_fuel()` — M100 | 19.9 kJ/g | 5.5 | 1.00 | 25 K | 120 |
+
+**Consequences pack (new in v1.4.0):** with `octane` set on the fuel and/or
+`boost_limit` on the engine, the ECU fights back: knock drops up to 85% of
+the sparks (power loss + stutter) and overboost cuts all sparks until the
+boost falls back. Both only act when configured (0 = off), so existing
+scripts are unaffected. The app's `[J]` key turns the whole pack off/on
+(for tuning without the cuts) and the choice is saved in `settings.cfg`.
 
 
 ---
@@ -431,8 +440,9 @@ heads take `intake:` references (see the demo engines).
 | `rolling_resistance` | `2000` | rolling resistance |
 | `stiffness`, `damping`, `max_flex`, `limit_flex`, `simulate_flex` | `50 lb-ft/deg`, `1.0`, `30 deg`, `true`, `false` | driveline flex |
 | `max_brake_force`, `max_brake_torque` | `5000 N`, `600 lb-ft` | brakes |
-| `coeff_static_friction`, `coeff_dynamic_friction` | `0.7`, `0.49` | tire grip |
-| `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` | `70 in`, `60 in`, `3 in`, `1.0` | chassis geometry |
+| `coeff_static_friction`, `coeff_dynamic_friction` | `0.7`, `0.49` | **tire grip (simulated since v1.4.0)**: the driveline cannot push harder than `mu × m × g × f` (f = effective radius through the current gear); past the static grip the tires spin on the dynamic grip → wheelspin |
+| `traction_control` | `0.0` | **traction control strength** (new in v1.4.0): while the tires spin the simulator eases the throttle closed by this fraction — `0.5` = half, `1.0` = full traction control. `[Left]` / `[Right]` adjust it live (saved in `settings.cfg`) |
+| `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` | `70 in`, `60 in`, `3 in`, `1.0` | chassis geometry (accepted for compatibility; weight transfer is not simulated — the normal load is `m g`) |
 
 
 ---
@@ -551,6 +561,10 @@ flow, fuel flame-speed curves.
 | `[Page Up]` / `[Page Down]` | 2-step rpm +/− 100 rpm (`[Shift]` = ±500) — new in v1.2.0 |
 | `[P]` | auto-shift (sequential gearbox mode) on/off — **new in v1.3.0** |
 | `[O]` | exhaust cutout open/closed — **new in v1.3.0** |
+| `[I]` | intercooler sprayer on/off (cools the heat soak back out) — **new in v1.4.0** |
+| `[J]` | consequences pack on/off (knock + overboost cut) — **new in v1.4.0** |
+| `[Left]` / `[Right]` | traction control − / + 10% (0.00 … 1.00) — **new in v1.4.0** |
+| `[` / `]` | previous / next demo engine in `turbo-mod-demos/` — **new in v1.4.0** |
 | `[Up]` / `[Down]` | shift up / down |
 | `[T]` / `[U]`, `[Shift]`, `[Y]` | clutch disengage / engage, clutch pressed, hold `[Y]` to freeze the clutch position |
 | `[.]` (hold) | brakes |
@@ -558,6 +572,8 @@ flow, fuel flame-speed curves.
 | `[M]` `[,]` | render layer next / previous |
 | `[1]`–`[5]` (hold) | slow motion 1/10 … 1/1000 speed |
 | `[F1]` / `[F2]`, `[F3]` | rotate the engine view, reset its angle |
+| `[F4]` | next theme (Default, Amateur, Bubble Gum, Minimalistic, Night Vision, Paper) — **new in v1.4.0** |
+| `[F5]` | next dash layout (14 layouts) — **new in v1.4.0** |
 | `[Tab]` | cycle screens: dash → engine view → engine + tach → **keybinds** → dash |
 | `[F]`, `[Insert]`, `[Escape]` | fullscreen, start/stop video recording, quit |
 
@@ -574,9 +590,24 @@ corner of the dial).
 to the exe and restores it on the next start — the audio trims
 (`[Z]` volume, `[X]` convolution, `[C]` hf gain, `[V]` lf noise, `[B]` hf
 noise), the simulation frequency `[N]`, the auto-shift `[P]` and exhaust
-cutout `[O]` toggles, and the loaded engine script. If the saved engine no
-longer exists the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no
-engine. Delete `settings.cfg` to reset to script defaults.
+cutout `[O]` toggles, the consequences toggle `[J]`, the traction control
+value, the theme `[F4]` and layout `[F5]`, and the loaded engine script. If
+the saved engine no longer exists the game shows `SAVED ENGINE NOT FOUND:
+<path>` and loads no engine. Delete `settings.cfg` to reset to script
+defaults.
+
+**Themes & layouts (new in v1.4.0):** `[F4]` cycles six color themes (the
+same palettes as `assets/themes/*.mr`: Default, Amateur, Bubble Gum,
+Minimalistic, Night Vision, Paper); `[F5]` cycles 14 dash layouts (Default,
+Engine Wall, Dyno Sheet, Half & Half, Engine Top, Right Column, Wide Engine,
+Center Stage, Left Dash, Bottom Dash, Dyno + Engine, Tiny Tach, Tuner, Tach
+Only). Both choices are saved in `settings.cfg`.
+
+**Dashboard extras (new in v1.4.0):** the right cluster has **EGT** (exhaust
+gas temperature, °F) and **BACKPR.** (exhaust backpressure, psi) gauges
+below the firing-order display; `[D]` brings the torque/power dyno graph to
+the front of the oscilloscope and clears the previous pull; `[I]` sprays the
+intercooler (heat soak → 0 in ~1 s).
 
 ## Full example — sequential twin-turbo + water-meth + E85
 
@@ -630,6 +661,20 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.4.0
+
+- **Consequences pack** — `boost_limit` on `engine(...)` (overboost spark
+  cut) and `octane` on `fuel(...)` (knock drops sparks); `[J]` toggles the
+  whole pack off/on for tuning.
+- **Wheelspin & traction control** — tire grip limits the driveline
+  (`coeff_static_friction` / `coeff_dynamic_friction`), `traction_control`
+  (0..1) on `vehicle(...)`, `[Left]` / `[Right]` adjust it live.
+- **Themes & layouts** — `[F4]` cycles 6 themes, `[F5]` cycles 14 layouts
+  (both saved).
+- **Demo picker** — `[` / `]` cycle `assets/engines/turbo-mod-demos/`.
+- **Dashboard extras** — EGT + backpressure gauges, intercooler sprayer
+  `[I]`, dyno graph auto-focus on `[D]`.
 
 ## What's new in v1.3.2
 

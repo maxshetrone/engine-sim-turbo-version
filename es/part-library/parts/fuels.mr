@@ -24,7 +24,8 @@ public node pump_gasoline_fuel {
             density: 0.755 * units.kg / units.L,
             molecular_afr: 12.5,
             max_burning_efficiency: 0.8,
-            charge_cooling: 0.0
+            charge_cooling: 0.0,
+            octane: 91.0
         );
 }
 
@@ -39,7 +40,8 @@ public node race_gas_fuel {
             density: 0.750 * units.kg / units.L,
             molecular_afr: 12.2,
             max_burning_efficiency: 0.92,
-            charge_cooling: 3.0
+            charge_cooling: 3.0,
+            octane: 100.0
         );
 }
 
@@ -54,7 +56,8 @@ public node e85_fuel {
             density: 0.785 * units.kg / units.L,
             molecular_afr: 8.3,
             max_burning_efficiency: 0.9,
-            charge_cooling: 12.0
+            charge_cooling: 12.0,
+            octane: 105.0
         );
 }
 
@@ -69,6 +72,7 @@ public node methanol_fuel {
             density: 0.792 * units.kg / units.L,
             molecular_afr: 5.5,
             max_burning_efficiency: 1.0,
-            charge_cooling: 25.0
+            charge_cooling: 25.0,
+            octane: 120.0
         );
 }

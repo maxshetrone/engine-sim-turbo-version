@@ -2,36 +2,45 @@
 #define ATG_ENGINE_SIM_VEHICLE_H
 
 #include "scs.h"
+#include "units.h"
 
 class Vehicle {
     public:
         struct Parameters {
-            double mass;
-            double dragCoefficient;
-            double crossSectionArea;
-            double diffRatio;
-            double tireRadius;
-            double rollingResistance;
+            // Defaults match the vehicle(...) script inputs, so the fallback
+            // vehicle (scripts without a vehicle block) is fully defined.
+            double mass = 1000.0 * units::kg;
+            double dragCoefficient = 0.25;
+            double crossSectionArea =
+                units::distance(72.0, units::inch) * units::distance(72.0, units::inch);
+            double diffRatio = 3.42;
+            double tireRadius = units::distance(10.0, units::inch);
+            double rollingResistance = 2000.0;
 
             // Drivetrain flex (vehicle side): torsional spring-damper between
             // the driveline and the car body.
-            double stiffness;
-            double damping;
-            double maxFlex;
-            bool limitFlex;
-            bool simulateFlex;
+            double stiffness = units::torque(50.0, units::ft_lb) / units::deg;
+            double damping = 1.0;
+            double maxFlex = units::angle(30.0, units::deg);
+            bool limitFlex = true;
+            bool simulateFlex = false;
 
             // Brakes (wheel torque and wheel force capacities).
-            double maxBrakeForce;
-            double maxBrakeTorque;
+            double maxBrakeForce = 5000.0 * units::N;
+            double maxBrakeTorque = units::torque(600.0, units::ft_lb);
 
             // Tire grip model.
-            double coeffStaticFriction;
-            double coeffDynamicFriction;
-            double wheelBase;
-            double track;
-            double centerOfMass;
-            double weightTransferBias;
+            double coeffStaticFriction = 0.7;
+            double coeffDynamicFriction = 0.7 * 0.7;
+            double wheelBase = units::distance(70.0, units::inch);
+            double track = units::distance(60.0, units::inch);
+            double centerOfMass = units::distance(3.0, units::inch);
+            double weightTransferBias = 1.0;
+
+            // Traction control strength (0 = off, 0.5 = half, 1 = full):
+            // when the tires spin, the simulator eases the throttle closed
+            // by this fraction (see PistonEngineSimulator::updateDriverAssists).
+            double tractionControl = 0.0;
         };
 
     public:
@@ -64,6 +73,10 @@ class Vehicle {
         // Brake pedal input in [0, 1].
         void setBrake(double brake);
         inline double getBrake() const { return m_brake; }
+
+        // Traction control strength (0..1): 0.5 = half, 1 = full.
+        void setTractionControl(double tc) { m_tractionControl = tc; }
+        inline double getTractionControl() const { return m_tractionControl; }
         inline double getMaxBrakeForce() const { return m_maxBrakeForce; }
         inline double getMaxBrakeTorque() const { return m_maxBrakeTorque; }
 
@@ -103,6 +116,7 @@ class Vehicle {
         double m_weightTransferBias;
 
         double m_brake;
+        double m_tractionControl = 0.0;
 };
 
 #endif /* ATG_ENGINE_SIM_VEHICLE_H */
