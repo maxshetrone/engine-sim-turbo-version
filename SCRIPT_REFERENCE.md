@@ -575,7 +575,7 @@ flow, fuel flame-speed curves.
 | `[F4]` | next theme (Default, Amateur, Bubble Gum, Minimalistic, Night Vision, Paper) — **new in v1.4.0** |
 | `[F5]` | next dash layout (14 layouts) — **new in v1.4.0** |
 | `[Tab]` | cycle screens: dash → engine view → engine + tach → **keybinds** → dash |
-| `[F]`, `[Insert]`, `[Escape]` | fullscreen, start/stop **video recording** (saves `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`, relative to `bin\`; needs an even, stable window size — fullscreen always works), quit |
+| `[F]`, `[Insert]`, `[Escape]` | fullscreen, start/stop **video recording** (H.264 + AAC audio; saves `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`, relative to `bin\`; windowed needs an even window width), quit |
 
 **Keybinds screen (new in v1.3.0):** the **KEYBINDS** button next to
 LOAD ENGINE on the dash (also reachable with `[Tab]`) opens a full page that
@@ -661,6 +661,16 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.4.3
+
+- **Recordings have audio** — the `[Insert]` video now carries the game's
+  sound as an AAC track (mono 44.1 kHz, delayed by the audio buffer's lead
+  so it stays in sync).
+- **Windowed recording works** — odd window heights are padded by one black
+  row (only an odd window width still blocks it).
+- **Colors match the screen** — BT.709 RGB->YUV conversion + bt709/limited
+  range tags (was BT.601, which shifted hues).
 
 ## What's new in v1.4.2
 

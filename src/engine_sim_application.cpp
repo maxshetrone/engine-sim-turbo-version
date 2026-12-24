@@ -27,6 +27,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstring>
 #include <ctime>
 #include <filesystem>
 #include <fstream>
@@ -42,7 +43,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.4.2";
+std::string EngineSimApplication::s_buildVersion = "1.4.3";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -536,6 +537,13 @@ void EngineSimApplication::process(float frame_dt) {
         m_oscillatorSampleOffset = (m_oscillatorSampleOffset + 1) % (44100 / 10);
     }
 
+#ifdef ATG_ENGINE_SIM_VIDEO_CAPTURE
+    // Video recording: the same samples go into the recording's audio track.
+    if (isRecording()) {
+        m_encoder.submitAudio(samples, readSamples);
+    }
+#endif /* ATG_ENGINE_SIM_VIDEO_CAPTURE */
+
     delete[] samples;
 
     if (readSamples > 0) {
@@ -668,10 +676,10 @@ void EngineSimApplication::run() {
                 stopRecording();
             }
             else if (!isRecording() && m_infoCluster != nullptr) {
-                // H.264 needs an even, stable frame size: an odd-sized
+                // H.264 needs an even, stable frame size: an odd-width
                 // window (or one that is still being resized) can't record.
                 m_infoCluster->setLogMessage(
-                    "CANNOT RECORD: WINDOW MUST BE EVEN-SIZED & STABLE (USE FULLSCREEN)");
+                    "CANNOT RECORD: WINDOW WIDTH MUST BE EVEN & SIZE STABLE (OR USE FULLSCREEN)");
             }
         }
 
@@ -2362,12 +2370,25 @@ void EngineSimApplication::startRecording() {
     m_recordingFile = (captureDir / fileName).generic_string();
     settings.fname = m_recordingFile;
     settings.inputWidth = m_engine.GetScreenWidth();
-    settings.inputHeight = m_engine.GetScreenHeight();
+    // Even frame size for H.264: an odd screen height gets one extra black
+    // row (cleared in recordFrame), see readyToRecord().
+    settings.inputHeight = (m_engine.GetScreenHeight() + 1) & ~1;
     settings.width = settings.inputWidth;
     settings.height = settings.inputHeight;
     settings.hardwareEncoding = true;
     settings.inputAlpha = true;
     settings.bitRate = 40000000;
+
+    // Audio: the game's own mono 44.1 kHz output, submitted from process().
+    // The audio buffer is written ahead of playback by the latency lead
+    // (kept around 0.1 s): delay the track by that much so the sound lines
+    // up with the picture.
+    const int audioLead = (int)m_audioBuffer.offsetDelta(
+        m_audioSource->GetCurrentWritePosition(), m_audioBuffer.m_writePointer);
+    settings.audioEnabled = true;
+    settings.audioSampleRate = 44100;
+    settings.audioBitRate = 192000;
+    settings.audioOffsetSamples = (audioLead > 0) ? audioLead : 0;
 
     m_encoder.run(settings, 2);
 
@@ -2389,7 +2410,13 @@ bool EngineSimApplication::readyToRecord() {
     const int h = m_screenResolution[0][1];
 
     if (w <= 0 && h <= 0) return false;
-    if ((w % 2) != 0 || (h % 2) != 0) return false;
+
+    // H.264 (yuv420p) needs even dimensions. An odd height is fine: the
+    // encoder gets height + 1 and the padding row is cleared to black (see
+    // recordFrame) - typical windowed clients are even-wide but odd-high
+    // (e.g. 1904x1041 for a maximized 1920x1080 window). An odd width can't
+    // be padded that way (row stride), so it still can't record.
+    if ((w % 2) != 0) return false;
 
     for (int i = 1; i < ScreenResolutionHistoryLength; ++i) {
         if (m_screenResolution[i][0] != w) return false;
@@ -2436,6 +2463,16 @@ void EngineSimApplication::recordFrame() {
 
     m_engine.GetDevice()->ReadRenderTarget(
         m_engine.GetScreenRenderTarget(), frame->m_rgb);
+
+    // Odd window height: the read filled the real rows; clear the encoder's
+    // extra padding row at the bottom (see readyToRecord / startRecording).
+    const int screenW = m_engine.GetScreenWidth();
+    const int screenH = m_engine.GetScreenHeight();
+    if ((screenH & 1) != 0) {
+        memset(frame->m_rgb + (size_t)screenW * screenH * 4, 0,
+            (size_t)screenW * 4);
+    }
+
     m_encoder.submitFrame();
 #endif /* ATG_ENGINE_SIM_VIDEO_CAPTURE */
 }

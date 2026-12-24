@@ -1,22 +1,65 @@
 diff --git a/include/encoder.h b/include/encoder.h
-index 8ff6b88..963fe53 100644
+index 8ff6b88..a022f0e 100644
 --- a/include/encoder.h
 +++ b/include/encoder.h
-@@ -3,6 +3,7 @@
+@@ -3,6 +3,8 @@
  
  #include "frame_queue.h"
  
 +#include <chrono>
++#include <deque>
  #include <thread>
  #include <mutex>
  
-@@ -65,6 +66,9 @@ namespace atg_dtv {
+@@ -19,6 +21,15 @@ namespace atg_dtv {
+                 int bitRate = 30000000;
+                 bool hardwareEncoding = true;
+                 bool inputAlpha = false;
++
++                // Optional audio track (AAC): mono samples at audioSampleRate,
++                // submitted with Encoder::submitAudio(). audioOffsetSamples
++                // delays the whole track (e.g. to line it up with the video
++                // when the samples come from a buffer that plays ahead).
++                bool audioEnabled = false;
++                int audioSampleRate = 44100;
++                int audioBitRate = 192000;
++                int audioOffsetSamples = 0;
+             };
+ 
+             enum class Error {
+@@ -39,7 +50,8 @@ namespace atg_dtv {
+                 CouldNotCreateConversionContext,
+                 CouldNotSendFrameToEncoder,
+                 CouldNotEncodeFrame,
+-                CouldNotWriteOutputPacket
++                CouldNotWriteOutputPacket,
++                CouldNotOpenAudioCodec
+             };
+ 
+         public:
+@@ -53,6 +65,11 @@ namespace atg_dtv {
+             void submitFrame();
+             Error getError();
+ 
++            // Audio (VideoSettings::audioEnabled): append mono int16 samples
++            // to the recording's audio track (mixed with the video by the
++            // worker thread, AAC in the output file).
++            void submitAudio(const int16_t *samples, int sampleCount);
++
+         protected:
+             void worker();
+ 
+@@ -65,6 +82,13 @@ namespace atg_dtv {
              FrameQueue m_queue;
              VideoSettings m_videoSettings;
              bool m_stopped;
 +
 +            // When the recording started (for the wall-clock frame times).
 +            std::chrono::steady_clock::time_point m_startTime;
++
++            // Pending audio samples (mono, -1..1) waiting for the worker.
++            std::mutex m_audioLock;
++            std::deque<float> m_audioQueue;
      };
  }  /* namespace atg_dtv */
  
@@ -37,18 +80,32 @@ index c2c5335..2fb3c0e 100644
  }  /* namespace atg_dtv */
  
 diff --git a/src/encoder.cpp b/src/encoder.cpp
-index 084a293..e3ff11d 100644
+index 084a293..ab46029 100644
 --- a/src/encoder.cpp
 +++ b/src/encoder.cpp
-@@ -22,6 +22,7 @@ void atg_dtv::Encoder::run(
+@@ -2,6 +2,8 @@
+ 
+ #include "../include/ffmpeg.h"
+ 
++#include <vector>
++
+ atg_dtv::Encoder::Encoder() {
+     m_stopped = true;
+     m_error = Error::None;
+@@ -22,6 +24,12 @@ void atg_dtv::Encoder::run(
      m_videoSettings = settings;
      m_stopped = false;
      m_error = Error::None;
 +    m_startTime = std::chrono::steady_clock::now();
++
++    {
++        std::lock_guard<std::mutex> audioLock(m_audioLock);
++        m_audioQueue.clear();
++    }
  
      m_queue.initialize(bufferSize);
  
-@@ -52,22 +53,34 @@ void atg_dtv::Encoder::stop() {
+@@ -52,22 +60,44 @@ void atg_dtv::Encoder::stop() {
  }
  
  atg_dtv::Frame *atg_dtv::Encoder::newFrame(bool wait) {
@@ -71,6 +128,16 @@ index 084a293..e3ff11d 100644
      m_queue.submitFrame();
  }
  
++void atg_dtv::Encoder::submitAudio(const int16_t *samples, int sampleCount) {
++    if (!m_videoSettings.audioEnabled
++        || samples == nullptr || sampleCount <= 0) return;
++
++    std::lock_guard<std::mutex> lk(m_audioLock);
++    for (int i = 0; i < sampleCount; ++i) {
++        m_audioQueue.push_back(samples[i] / 32768.0f);
++    }
++}
++
 +// The codec/stream time base is { 1, frameRate * TimeBaseScale }: the finer
 +// ticks let the wall-clock frame timestamps (see generateFrame) stay strictly
 +// increasing even when the game renders faster than frameRate.
@@ -85,7 +152,7 @@ index 084a293..e3ff11d 100644
  
      AVFrame *frame = nullptr, *tempFrame = nullptr;
      AVPacket *tempPacket = nullptr;
-@@ -79,7 +92,7 @@ struct OutputStream {
+@@ -79,7 +109,7 @@ struct OutputStream {
  atg_dtv::Encoder::Error addStream(
          OutputStream *ost,
          AVFormatContext *oc,
@@ -94,7 +161,7 @@ index 084a293..e3ff11d 100644
          AVCodecID codecId,
          atg_dtv::Encoder::VideoSettings &settings)
  {
-@@ -133,7 +146,7 @@ atg_dtv::Encoder::Error addStream(
+@@ -133,12 +163,20 @@ atg_dtv::Encoder::Error addStream(
              codecContext->width = settings.width;
              codecContext->height = settings.height;
  
@@ -103,7 +170,36 @@ index 084a293..e3ff11d 100644
              codecContext->time_base = ost->av_stream->time_base;
  
              codecContext->gop_size = 12;
-@@ -270,7 +283,16 @@ void generateFrame(
+             codecContext->pix_fmt = AV_PIX_FMT_YUV420P;
+ 
++            // The game renders sRGB: tag the stream Rec.709 / limited range so
++            // players decode with the same matrix the frames were converted
++            // with (see the sws_setColorspaceDetails call in openVideo).
++            codecContext->colorspace = AVCOL_SPC_BT709;
++            codecContext->color_primaries = AVCOL_PRI_BT709;
++            codecContext->color_trc = AVCOL_TRC_BT709;
++            codecContext->color_range = AVCOL_RANGE_MPEG;
++
+             if (codecContext->codec_id == AV_CODEC_ID_MPEG2VIDEO) {
+                 codecContext->max_b_frames = 2;
+             }
+@@ -240,6 +278,15 @@ atg_dtv::Encoder::Error openVideo(
+         return Error::CouldNotCreateConversionContext;
+     }
+ 
++    // Convert with the BT.709 matrix (the swscale default is BT.601, which
++    // shifts hues slightly on 1080p video). Range flags: 1 = full ("jpeg"),
++    // 0 = limited ("mpeg") - full-range RGB in, limited-range YUV out.
++    sws_setColorspaceDetails(
++            ost->swsContext,
++            sws_getCoefficients(SWS_CS_ITU709), 1,
++            sws_getCoefficients(SWS_CS_ITU709), 0,
++            0, 1 << 16, 1 << 16);
++
+     return Error::None;
+ }
+ 
+@@ -270,7 +317,16 @@ void generateFrame(
                  ost->frame->linesize);
      }
  
@@ -121,7 +217,125 @@ index 084a293..e3ff11d 100644
  }
  
  atg_dtv::Encoder::Error writeFrame(
-@@ -308,8 +330,8 @@ void atg_dtv::Encoder::worker() {
+@@ -304,15 +360,133 @@ atg_dtv::Encoder::Error writeFrame(
+     return Error::None;
+ }
+ 
++// ---- Audio track (AAC, mono) ------------------------------------------------
++
++atg_dtv::Encoder::Error addAudioStream(
++        OutputStream *ost,
++        AVFormatContext *oc,
++        atg_dtv::Encoder::VideoSettings &settings)
++{
++    typedef atg_dtv::Encoder::Error Error;
++
++    const AVCodec *codec = avcodec_find_encoder(AV_CODEC_ID_AAC);
++    if (codec == nullptr) return Error::CouldNotFindEncoder;
++
++    ost->tempPacket = av_packet_alloc();
++    if (ost->tempPacket == nullptr) return Error::CouldNotAllocatePacket;
++
++    ost->av_stream = avformat_new_stream(oc, nullptr);
++    if (ost->av_stream == nullptr) return Error::CouldNotAllocateStream;
++
++    ost->av_stream->id = oc->nb_streams - 1;
++
++    AVCodecContext *codecContext = avcodec_alloc_context3(codec);
++    if (codecContext == nullptr) return Error::CouldNotAllocateEncodingContext;
++    ost->codecContext = codecContext;
++
++    codecContext->sample_fmt = AV_SAMPLE_FMT_FLTP;
++    codecContext->bit_rate = settings.audioBitRate;
++    codecContext->sample_rate = settings.audioSampleRate;
++    av_channel_layout_default(&codecContext->ch_layout, 1); // mono
++    codecContext->time_base = { 1, settings.audioSampleRate };
++    ost->av_stream->time_base = codecContext->time_base;
++
++    if ((oc->oformat->flags & AVFMT_GLOBALHEADER) > 0) {
++        codecContext->flags |= AV_CODEC_FLAG_GLOBAL_HEADER;
++    }
++
++    return Error::None;
++}
++
++atg_dtv::Encoder::Error openAudio(OutputStream *ost) {
++    typedef atg_dtv::Encoder::Error Error;
++
++    if (avcodec_open2(ost->codecContext, ost->codecContext->codec, nullptr) < 0) {
++        return Error::CouldNotOpenAudioCodec;
++    }
++
++    AVFrame *frame = av_frame_alloc();
++    if (frame == nullptr) return Error::CouldNotAllocateFrame;
++
++    frame->format = ost->codecContext->sample_fmt;
++    frame->nb_samples = ost->codecContext->frame_size;
++    frame->sample_rate = ost->codecContext->sample_rate;
++    av_channel_layout_copy(&frame->ch_layout, &ost->codecContext->ch_layout);
++
++    if (av_frame_get_buffer(frame, 0) < 0) {
++        av_frame_free(&frame);
++        return Error::CouldNotAllocateFrame;
++    }
++    ost->frame = frame;
++
++    if (avcodec_parameters_from_context(
++                ost->av_stream->codecpar, ost->codecContext) < 0)
++    {
++        return Error::CouldNotCopyStreamParameters;
++    }
++
++    return Error::None;
++}
++
++atg_dtv::Encoder::Error drainAudioPackets(AVFormatContext *oc, OutputStream *ost) {
++    typedef atg_dtv::Encoder::Error Error;
++
++    while (true) {
++        const int r = avcodec_receive_packet(ost->codecContext, ost->tempPacket);
++        if (r == AVERROR(EAGAIN) || r == AVERROR_EOF) break;
++        else if (r < 0) return Error::CouldNotEncodeFrame;
++
++        av_packet_rescale_ts(
++            ost->tempPacket,
++            ost->codecContext->time_base,
++            ost->av_stream->time_base);
++        ost->tempPacket->stream_index = ost->av_stream->index;
++
++        if (av_interleaved_write_frame(oc, ost->tempPacket) < 0) {
++            return Error::CouldNotWriteOutputPacket;
++        }
++    }
++
++    return Error::None;
++}
++
++atg_dtv::Encoder::Error writeAudioFrame(
++        AVFormatContext *oc,
++        OutputStream *ost,
++        const float *samples,
++        int sampleCount)
++{
++    typedef atg_dtv::Encoder::Error Error;
++
++    if (av_frame_make_writable(ost->frame) < 0) {
++        return Error::CouldNotEncodeFrame;
++    }
++
++    memcpy(ost->frame->data[0], samples, (size_t)sampleCount * sizeof(float));
++    ost->frame->nb_samples = sampleCount;
++    ost->frame->pts = ost->nextPts;
++    ost->nextPts += sampleCount;
++
++    if (avcodec_send_frame(ost->codecContext, ost->frame) < 0) {
++        return Error::CouldNotSendFrameToEncoder;
++    }
++
++    return drainAudioPackets(oc, ost);
++}
++
+ void atg_dtv::Encoder::worker() {
      Error err = Error::None;
  
      AVFormatContext *oc = nullptr;
@@ -132,3 +346,87 @@ index 084a293..e3ff11d 100644
      OutputStream videoStream;
      bool openedFile = false;
  
++    OutputStream audioStream;
++    bool hasAudio = false;
++    std::vector<float> audioPending;
++
+     avformat_alloc_output_context2(
+             &oc,
+             nullptr,
+@@ -339,6 +513,17 @@ void atg_dtv::Encoder::worker() {
+         goto end;
+     }
+ 
++    if (m_videoSettings.audioEnabled) {
++        err = addAudioStream(&audioStream, oc, m_videoSettings);
++        if (err != Error::None) goto end;
++
++        err = openAudio(&audioStream);
++        if (err != Error::None) goto end;
++
++        audioStream.nextPts = m_videoSettings.audioOffsetSamples;
++        hasAudio = true;
++    }
++
+     if ((fmt->flags & AVFMT_NOFILE) == 0) {
+         if (avio_open(&oc->pb, m_videoSettings.fname.c_str(), AVIO_FLAG_WRITE) < 0) {
+             err = Error::CouldNotOpenFile;
+@@ -356,6 +541,36 @@ void atg_dtv::Encoder::worker() {
+ 
+     while (true) {
+         Frame *frame = m_queue.waitFrame();
++
++        if (hasAudio) {
++            // Take whatever the app submitted since the last pass and encode
++            // it in AAC frames (the muxer interleaves audio and video).
++            {
++                std::lock_guard<std::mutex> lk(m_audioLock);
++                while (!m_audioQueue.empty()) {
++                    audioPending.push_back(m_audioQueue.front());
++                    m_audioQueue.pop_front();
++                }
++            }
++
++            const int frameSize = audioStream.codecContext->frame_size;
++            size_t consumed = 0;
++            while (frameSize > 0
++                && audioPending.size() >= consumed + (size_t)frameSize)
++            {
++                err = writeAudioFrame(
++                    oc, &audioStream,
++                    audioPending.data() + consumed, frameSize);
++                consumed += (size_t)frameSize;
++                if (err != Error::None) goto end;
++            }
++            if (consumed > 0) {
++                audioPending.erase(
++                    audioPending.begin(),
++                    audioPending.begin() + consumed);
++            }
++        }
++
+         if (frame != nullptr) {
+             generateFrame(frame, videoStream.frame, m_videoSettings, &videoStream);
+             err = writeFrame(
+@@ -375,6 +590,13 @@ void atg_dtv::Encoder::worker() {
+         }
+     }
+ 
++    if (hasAudio) {
++        // Flush the audio encoder (the leftover samples below one AAC frame
++        // are dropped).
++        avcodec_send_frame(audioStream.codecContext, nullptr);
++        drainAudioPackets(oc, &audioStream);
++    }
++
+     av_write_trailer(oc);
+ 
+ end:
+@@ -383,6 +605,7 @@ end:
+     m_stopped = true;
+ 
+     freeStream(&videoStream);
++    if (hasAudio) freeStream(&audioStream);
+ 
+     if (openedFile) {
+         avio_closep(&oc->pb);

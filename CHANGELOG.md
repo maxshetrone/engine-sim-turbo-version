@@ -7,6 +7,28 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.4.3 — 2026-12-24
+
+### Added
+- **Recorded videos now have audio** — `[Insert]` recordings include the
+  game's own sound as an AAC track (mono, 44.1 kHz, 192 kb/s), delayed by the
+  audio buffer's latency lead (~0.1 s) so the sound lines up with the
+  picture. The direct-to-video encoder grew an optional audio stream (sample
+  queue -> AAC encoder -> interleaved muxing with the video).
+- **Windowed recording works** — an odd window height (a maximized 1920x1080
+  window has a 1904x1041 client) gets one black padding row instead of
+  blocking the recording; the "CANNOT RECORD" hint now only appears for an
+  odd window width or a size that is still changing. Fullscreen keeps
+  working as before.
+
+### Fixed
+- **Recorded colors match the screen** — the frames' RGB->YUV conversion
+  now uses the BT.709 matrix with full-range RGB in / limited-range YUV out
+  (ffmpeg's swscale default is BT.601, which shifted hues slightly on 1080p)
+  and the H.264 stream is tagged bt709 / limited range. Verified against an
+  OS screenshot: the recorded theme background reads 14,16,18, exactly the
+  on-screen value.
+
 ## v1.4.2 — 2026-12-24
 
 ### Added
