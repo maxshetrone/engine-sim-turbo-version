@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.0.2** — the version string lives in
+**Current release: v1.1.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -70,6 +70,11 @@ repository).
   white hub the blades spin on (`position_x` / `position_y` / `visual_scale`
   place and size the graphic) and the right gauge cluster gained a **BOOST**
   (psi) gauge.
+- **Dyno run export** — do a dyno pull (`[A]` turns ignition on, hold `[S]`
+  for the starter, then `[D]` engages the dynometer) and when the sweep
+  reaches the redline a report is written next to the engine script as
+  `<engine>_dyno.txt`: peak torque, peak power, peak boost, max rpm and a
+  table of the sweep every 500 rpm.
 - **Demo engines** — `assets/engines/turbo-mod-demos/` (01–09) plus showcase
   engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R).
 
@@ -151,7 +156,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.0.2.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.1.0.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source).
 

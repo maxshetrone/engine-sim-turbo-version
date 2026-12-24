@@ -24,8 +24,11 @@
 #include "../scripting/include/compiler.h"
 
 #include <chrono>
+#include <cmath>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
+#include <iomanip>
 #include <stdlib.h>
 #include <sstream>
 
@@ -37,7 +40,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.0.2";
+std::string EngineSimApplication::s_buildVersion = "1.1.0";
 
 EngineSimApplication::EngineSimApplication() {
     m_assetPath = "";
@@ -494,6 +497,8 @@ void EngineSimApplication::loadEngine(
 {
     destroyObjects();
 
+    m_dynoRun = DynoRun();
+
     if (m_simulator != nullptr) {
         m_simulator->releaseSimulation();
         delete m_simulator;
@@ -821,7 +826,223 @@ bool EngineSimApplication::loadEngineScriptFile(const std::string &scriptPath) {
         return false;
     }
 
+    // Remember the script the user actually picked: the dyno report is
+    // written next to it.
+    m_loadedEngineScript = chosen.string();
+
     return true;
+}
+
+// -----------------------------------------------------------------------------
+// Dyno run recorder
+// -----------------------------------------------------------------------------
+
+void EngineSimApplication::startDynoRun() {
+    m_dynoRun = DynoRun();
+    m_dynoRun.active = true;
+
+    // The dyno clamps its speed to [dyno_min_speed, redline], so the sweep
+    // starts at the minimum speed: sample on the 500 rpm grid above it. The
+    // first fraction of a second is skipped - engaging the dyno brakes a
+    // spinning engine down and that transient would poison the peaks.
+    int startRpm = 0;
+    if (m_iceEngine != nullptr) {
+        startRpm = (int)units::toRpm(m_iceEngine->getDynoMinSpeed());
+    }
+    m_dynoRun.nextSampleRpm = ((startRpm / 500) + 1) * 500;
+    m_dynoRun.settleRemaining = 0.35;
+}
+
+void EngineSimApplication::cancelDynoRun() {
+    m_dynoRun.active = false;
+    m_dynoRun.samples.clear();
+}
+
+void EngineSimApplication::updateDynoRun(double dt) {
+    if (!m_dynoRun.active || m_iceEngine == nullptr
+        || m_simulator == nullptr)
+    {
+        return;
+    }
+
+    // Let the dyno brake-in transient pass before recording anything.
+    if (m_dynoRun.settleRemaining > 0.0) {
+        m_dynoRun.settleRemaining -= dt;
+        return;
+    }
+
+    const double rpm = std::abs(m_iceEngine->getRpm());
+    const double torque = m_simulator->getFilteredDynoTorque();
+    const double power = m_simulator->getDynoPower();
+    const double boost = std::fmax(
+        m_iceEngine->getManifoldPressure() - units::pressure(1.0, units::atm),
+        0.0);
+
+    // Sample on the dyno's own speed target, which ramps up during the pull.
+    const double sweepRpm = units::toRpm(m_dynoSpeed);
+
+    if (rpm > m_dynoRun.maxRpm) m_dynoRun.maxRpm = rpm;
+
+    if (torque > m_dynoRun.peakTorque) {
+        m_dynoRun.peakTorque = torque;
+        m_dynoRun.peakTorqueRpm = rpm;
+    }
+    if (power > m_dynoRun.peakPower) {
+        m_dynoRun.peakPower = power;
+        m_dynoRun.peakPowerRpm = rpm;
+    }
+    if (boost > m_dynoRun.peakBoost) {
+        m_dynoRun.peakBoost = boost;
+        m_dynoRun.peakBoostRpm = rpm;
+    }
+
+    // One table row per 500 rpm of dyno sweep (the row shows the engine rpm
+    // the engine was actually turning at that point).
+    while (sweepRpm >= (double)m_dynoRun.nextSampleRpm
+        && m_dynoRun.samples.size() < 64)
+    {
+        DynoRunSample sample;
+        sample.rpm = rpm;
+        sample.torque = torque;
+        sample.power = power;
+        sample.boost = boost;
+        m_dynoRun.samples.push_back(sample);
+        m_dynoRun.nextSampleRpm += 500;
+    }
+}
+
+std::string EngineSimApplication::getEngineScriptPath() const {
+    namespace fs = std::filesystem;
+
+    if (!m_loadedEngineScript.empty()) {
+        return m_loadedEngineScript;
+    }
+
+    // The default script (assets/main.mr) imports the engine it runs; use
+    // the imported engine script so the report lands next to the engine.
+    std::ifstream script(m_currentScriptPath);
+    std::string line;
+    while (std::getline(script, line)) {
+        if (line.find("import") == std::string::npos) continue;
+
+        const size_t openQuote = line.find('"');
+        if (openQuote == std::string::npos) continue;
+        const size_t closeQuote = line.find('"', openQuote + 1);
+        if (closeQuote == std::string::npos) continue;
+
+        const std::string target =
+            line.substr(openQuote + 1, closeQuote - openQuote - 1);
+        if (target.find("engines/") == std::string::npos) continue;
+
+        std::error_code ec;
+        const fs::path base = fs::weakly_canonical(
+            fs::path(m_currentScriptPath), ec).parent_path();
+        if (ec) return m_currentScriptPath;
+        return (base / target).lexically_normal().string();
+    }
+
+    return m_currentScriptPath;
+}
+
+void EngineSimApplication::finishDynoRun() {
+    m_dynoRun.active = false;
+
+    if (m_iceEngine == nullptr) return;
+
+    // The engine never pulled: nothing to report.
+    if (m_dynoRun.peakTorque <= 0.0) return;
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+
+    const fs::path enginePath = fs::weakly_canonical(
+        fs::path(getEngineScriptPath()), ec);
+    if (ec || enginePath.empty()) {
+        m_infoCluster->setLogMessage("DYNO RUN: COULD NOT FIND THE ENGINE FILE");
+        return;
+    }
+
+    const fs::path outPath = enginePath.parent_path()
+        / (enginePath.stem().string() + "_dyno.txt");
+
+    std::ofstream out(outPath, std::ios::out);
+    if (!out.is_open()) {
+        m_infoCluster->setLogMessage(
+            "DYNO RUN: FAILED TO WRITE " + outPath.filename().string());
+        return;
+    }
+
+    char timeBuffer[64] = "";
+    const std::time_t now = std::time(nullptr);
+    std::tm localTime = {};
+#ifdef _MSC_VER
+    localtime_s(&localTime, &now);
+#else
+    localTime = *std::localtime(&now);
+#endif
+    std::strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S", &localTime);
+
+    std::ostringstream ss;
+    ss << "ES2D TURBO VERSION v" << s_buildVersion << " - DYNO RUN\n";
+    ss << "========================================\n\n";
+    ss << "Engine  : " << m_iceEngine->getName() << "\n";
+    ss << "Script  : " << enginePath.filename().string() << "\n";
+    ss << "Date    : " << timeBuffer << "\n\n";
+
+    ss << std::fixed << std::setprecision(1);
+    ss << "PEAK TORQUE : " << units::convert(m_dynoRun.peakTorque, units::Nm)
+       << " Nm (" << units::convert(m_dynoRun.peakTorque, units::ft_lb)
+       << " lb-ft) @ " << std::setprecision(0) << m_dynoRun.peakTorqueRpm
+       << " rpm\n";
+
+    ss << std::setprecision(1);
+    ss << "PEAK POWER  : " << units::convert(m_dynoRun.peakPower, units::hp)
+       << " hp (" << units::convert(m_dynoRun.peakPower, units::kW)
+       << " kW) @ " << std::setprecision(0) << m_dynoRun.peakPowerRpm
+       << " rpm\n";
+
+    if (m_dynoRun.peakBoost > units::pressure(0.01, units::bar)) {
+        ss << std::setprecision(1);
+        ss << "PEAK BOOST  : " << units::convert(m_dynoRun.peakBoost, units::psi)
+           << " psi (" << std::setprecision(2)
+           << units::convert(m_dynoRun.peakBoost, units::bar)
+           << " bar) @ " << std::setprecision(0) << m_dynoRun.peakBoostRpm
+           << " rpm\n";
+    }
+    else {
+        ss << "PEAK BOOST  : n/a\n";
+    }
+
+    ss << std::setprecision(0);
+    ss << "MAX RPM     : " << m_dynoRun.maxRpm << " rpm (redline "
+       << units::toRpm(m_iceEngine->getRedline()) << " rpm)\n";
+
+    ss << "\nRPM";
+    ss << std::setw(16) << "Torque (Nm)"
+       << std::setw(16) << "Torque (lb-ft)"
+       << std::setw(13) << "Power (hp)"
+       << std::setw(13) << "Power (kW)"
+       << std::setw(13) << "Boost (psi)" << "\n";
+    for (const DynoRunSample &sample : m_dynoRun.samples) {
+        ss << std::setw(3) << std::setprecision(0) << sample.rpm
+           << std::setw(16) << std::setprecision(1)
+           << units::convert(sample.torque, units::Nm)
+           << std::setw(16) << std::setprecision(1)
+           << units::convert(sample.torque, units::ft_lb)
+           << std::setw(13) << std::setprecision(1)
+           << units::convert(sample.power, units::hp)
+           << std::setw(13) << std::setprecision(1)
+           << units::convert(sample.power, units::kW)
+           << std::setw(13) << std::setprecision(1)
+           << units::convert(sample.boost, units::psi)
+           << "\n";
+    }
+
+    out << ss.str();
+    out.close();
+
+    m_infoCluster->setLogMessage(
+        "DYNO RUN SAVED: " + outPath.filename().string());
 }
 
 void EngineSimApplication::processEngineInput() {
@@ -974,6 +1195,15 @@ void EngineSimApplication::processEngineInput() {
     if (m_engine.ProcessKeyDown(ysKey::Code::D)) {
         m_simulator->m_dyno.m_enabled = !m_simulator->m_dyno.m_enabled;
 
+        // Engaged: start recording the pull. Disengaged by hand: drop it
+        // (the report is only written when a run reaches the redline).
+        if (m_simulator->m_dyno.m_enabled) {
+            startDynoRun();
+        }
+        else {
+            cancelDynoRun();
+        }
+
         const std::string msg = m_simulator->m_dyno.m_enabled
             ? "DYNOMOMETER ENABLED"
             : "DYNOMOMETER DISABLED";
@@ -1007,6 +1237,8 @@ void EngineSimApplication::processEngineInput() {
     }
 
     if (m_simulator->m_dyno.m_enabled) {
+        updateDynoRun(dt);
+
         if (!m_simulator->m_dyno.m_hold) {
             if (m_simulator->getFilteredDynoTorque() > units::torque(1.0, units::ft_lb)) {
                 m_dynoSpeed += units::rpm(500) * dt;
@@ -1016,6 +1248,9 @@ void EngineSimApplication::processEngineInput() {
             }
 
             if (m_dynoSpeed > m_iceEngine->getRedline()) {
+                // The pull reached the redline: write the report next to
+                // the engine script.
+                finishDynoRun();
                 m_simulator->m_dyno.m_enabled = false;
                 m_dynoSpeed = units::rpm(0);
             }

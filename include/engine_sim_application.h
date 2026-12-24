@@ -101,6 +101,40 @@ class EngineSimApplication {
 
         void refreshUserInterface();
 
+        // --- Dyno run recorder ---------------------------------------------
+        // While the dynometer is engaged a pull is tracked (peaks + a table
+        // row every 500 rpm); when the run reaches the redline a report is
+        // written next to the loaded engine script as <engine>_dyno.txt.
+        struct DynoRunSample {
+            double rpm;
+            double torque; // Nm
+            double power;  // W
+            double boost;  // Pa above ambient
+        };
+
+        struct DynoRun {
+            bool active = false;
+            double peakTorque = 0.0;    // Nm
+            double peakTorqueRpm = 0.0;
+            double peakPower = 0.0;     // W
+            double peakPowerRpm = 0.0;
+            double peakBoost = 0.0;     // Pa above ambient
+            double peakBoostRpm = 0.0;
+            double maxRpm = 0.0;
+            double settleRemaining = 0.0;
+            int nextSampleRpm = 0;
+            std::vector<DynoRunSample> samples;
+        };
+
+        void startDynoRun();
+        void updateDynoRun(double dt);
+        void finishDynoRun();
+        void cancelDynoRun();
+        std::string getEngineScriptPath() const;
+
+        DynoRun m_dynoRun;
+        std::string m_loadedEngineScript;
+
     protected:
         double m_speedSetting = 1.0;
         double m_targetSpeedSetting = 1.0;

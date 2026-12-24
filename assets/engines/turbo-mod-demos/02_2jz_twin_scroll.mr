@@ -139,6 +139,7 @@ public node t2jz {
     engine engine(
         name: "2JZ [I6] - Twin-Scroll Turbo Demo",
         starter_torque: 200 * units.lb_ft,
+        starter_speed: 500 * units.rpm,
         redline: 6000 * units.rpm,
         fuel: fuel(
             max_burning_efficiency: 1.0
