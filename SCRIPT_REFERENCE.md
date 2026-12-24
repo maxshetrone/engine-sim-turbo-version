@@ -631,6 +631,11 @@ engine engine(
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
 
+## What's new in v1.3.2
+
+- Fixed auto-shift jumping straight to the highest gear (the rpm was
+  converted twice, so the upshift rpm always looked reached).
+
 ## What's new in v1.3.1
 
 - **Settings persistence** — `settings.cfg` keeps the audio trims, sim

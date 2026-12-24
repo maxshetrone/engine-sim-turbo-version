@@ -41,7 +41,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.3.1";
+std::string EngineSimApplication::s_buildVersion = "1.3.2";
 
 EngineSimApplication::EngineSimApplication() {
     m_assetPath = "";
@@ -1604,7 +1604,8 @@ void EngineSimApplication::processEngineInput() {
         Engine *engine = m_simulator->getEngine();
         const int gear = transmission->getGear();
         const int gearCount = transmission->getGearCount();
-        const double rpm = units::toRpm(std::abs(engine->getRpm()));
+        // Engine::getRpm() already returns rpm.
+        const double rpm = std::abs(engine->getRpm());
         const double redline = units::toRpm(engine->getRedline());
 
         const double upRpm = (transmission->getUpshiftRpm() > 0.0)

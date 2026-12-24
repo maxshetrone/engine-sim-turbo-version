@@ -7,6 +7,15 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.3.2 — 2026-12-24
+
+### Fixed
+- **Auto-shift jumped straight to the highest gear**: the shift logic
+  converted the engine rpm to rpm a second time, so the upshift threshold
+  always looked reached. It now upshifts at 96% of the redline (or
+  `upshift_rpm`) and downshifts at ~53% of that (or `downshift_rpm`) without
+  over-revving the engine.
+
 ## v1.3.1 — 2026-12-24
 
 ### Added
