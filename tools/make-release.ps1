@@ -1,0 +1,82 @@
+# Builds a release zip with everything the game needs at runtime.
+#
+# The game loads ../assets/main.mr relative to its working directory, so the
+# zip keeps the bin/ + assets/ + es/ layout:
+#   bin/    engine-sim-app.exe, its runtime DLLs and delta.conf
+#   delta/  the delta engine rendering data (shaders + fonts)
+#   assets/ main.mr, themes, engines, sound library
+#   es/     the scripting library definitions (imports resolve to ../es/)
+#
+# Left out on purpose: build/, source code, dependencies, the big unused/
+# backfire clips (not loaded by the game), logs and test WAVs.
+#
+# Usage (from the repository root):
+#   powershell -ExecutionPolicy Bypass -File tools\make-release.ps1
+#   powershell -ExecutionPolicy Bypass -File tools\make-release.ps1 -Version v0.1.12a
+
+param(
+    [string]$Version = "v0.1.12a"
+)
+
+$ErrorActionPreference = "Stop"
+
+$root = Split-Path -Parent $PSScriptRoot
+$name = "ES2D-Turbo-$Version"
+$releaseDir = Join-Path $root "release"
+$stage = Join-Path $releaseDir $name
+$zipPath = Join-Path $releaseDir "$name.zip"
+
+$binExe = Join-Path $root "bin\engine-sim-app.exe"
+$buildExe = Join-Path $root "build\Release\engine-sim-app.exe"
+
+# Prefer the freshly built exe if it is newer than the one in bin\.
+if ((Test-Path $buildExe) -and ((-not (Test-Path $binExe)) -or
+        ((Get-Item $buildExe).LastWriteTime -gt (Get-Item $binExe).LastWriteTime))) {
+    Copy-Item $buildExe $binExe -Force
+}
+
+if (-not (Test-Path $binExe)) {
+    throw "engine-sim-app.exe not found in bin\. Build it first (tools\build.ps1) and copy the DLLs from the official 0.1.12a release."
+}
+
+if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+if (Test-Path $zipPath) { Remove-Item $zipPath -Force }
+New-Item -ItemType Directory -Path (Join-Path $stage "bin") -Force | Out-Null
+
+# bin: the exe + runtime DLLs only (no logs, test WAVs or dev tools).
+Copy-Item (Join-Path $root "bin\*.dll") (Join-Path $stage "bin")
+Copy-Item $binExe (Join-Path $stage "bin")
+
+# delta engine data (shaders + fonts) and delta.conf: the exe reads
+# delta.conf from its own folder to find them (EngineSimApplication::
+# initialize). Without delta.conf it falls back to the source-tree path and
+# crashes on startup when there is no dependencies\ folder next to it.
+$deltaSrc = Join-Path $root "dependencies\submodules\delta-studio\engines\basic"
+$deltaDst = Join-Path $stage "delta"
+New-Item -ItemType Directory -Path $deltaDst -Force | Out-Null
+robocopy (Join-Path $deltaSrc "shaders") (Join-Path $deltaDst "shaders") /E | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy delta shaders failed" }
+robocopy (Join-Path $deltaSrc "fonts") (Join-Path $deltaDst "fonts") /E | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy delta fonts failed" }
+[System.IO.File]::WriteAllText(
+    (Join-Path $stage "bin\delta.conf"),
+    "../delta`n../assets`n",
+    [System.Text.Encoding]::ASCII)
+
+# assets: game content (unused\ backfire clips are not loaded by the game).
+robocopy (Join-Path $root "assets") (Join-Path $stage "assets") /E /XD unused | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy assets failed" }
+
+# es: the scripting library definitions.
+robocopy (Join-Path $root "es") (Join-Path $stage "es") /E | Out-Null
+if ($LASTEXITCODE -ge 8) { throw "robocopy es failed" }
+
+# Docs at the zip root (MIT license notice + instructions).
+Copy-Item (Join-Path $root "README.md") $stage
+Copy-Item (Join-Path $root "LICENSE") $stage
+
+Compress-Archive -Path $stage -DestinationPath $zipPath -CompressionLevel Optimal
+
+$size = [Math]::Round((Get-Item $zipPath).Length / 1MB, 1)
+Write-Host "Release zip: $zipPath ($size MB)"
+Write-Host "Layout: $name\bin\engine-sim-app.exe (+ delta.conf), $name\delta\..., $name\assets\..., $name\es\..."

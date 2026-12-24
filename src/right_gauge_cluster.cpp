@@ -16,6 +16,7 @@ RightGaugeCluster::RightGaugeCluster() {
     m_tachometer = nullptr;
     m_speedometer = nullptr;
     m_manifoldVacuumGauge = nullptr;
+    m_boostGauge = nullptr;
     m_volumetricEffGauge = nullptr;
     m_intakeCfmGauge = nullptr;
     m_combusionChamberStatus = nullptr;
@@ -34,6 +35,7 @@ void RightGaugeCluster::initialize(EngineSimApplication *app) {
     m_tachometer = addElement<LabeledGauge>();
     m_speedometer = addElement<LabeledGauge>();
     m_manifoldVacuumGauge = addElement<LabeledGauge>();
+    m_boostGauge = addElement<LabeledGauge>();
     m_intakeCfmGauge = addElement<LabeledGauge>();
     m_volumetricEffGauge = addElement<LabeledGauge>();
     m_combusionChamberStatus = addElement<FiringOrderDisplay>();
@@ -114,6 +116,33 @@ void RightGaugeCluster::initialize(EngineSimApplication *app) {
         { m_app->getBlue(), -22, -10, 3.0f, 6.0f, shortenAngle, shortenAngle }, 3);
     m_manifoldVacuumGauge->m_gauge->setBand(
         { m_app->getForegroundColor(), -30, -22, 3.0f, 6.0f, shortenAngle, shortenAngle }, 4);
+
+    // Boost gauge: pressure above atmospheric (the manifold gauge tops out
+    // at a few inHg so it cannot show boost on forced-induction engines).
+    m_boostGauge->m_title = "BOOST";
+    m_boostGauge->m_unit = "psi";
+    m_boostGauge->m_precision = 0;
+    m_boostGauge->setLocalPosition({ 0, 0 });
+    m_boostGauge->m_gauge->m_min = 0;
+    m_boostGauge->m_gauge->m_max = 60;
+    m_boostGauge->m_gauge->m_minorStep = 5;
+    m_boostGauge->m_gauge->m_majorStep = 10;
+    m_boostGauge->m_gauge->m_maxMinorTick = INT_MAX;
+    m_boostGauge->m_gauge->m_thetaMin = (float)constants::pi * 1.2f;
+    m_boostGauge->m_gauge->m_thetaMax = -(float)constants::pi * 0.2f;
+    m_boostGauge->m_gauge->m_needleWidth = 4.0f;
+    m_boostGauge->m_gauge->m_gamma = 1.0f;
+    m_boostGauge->m_gauge->m_needleKs = 1000.0f;
+    m_boostGauge->m_gauge->m_needleKd = 50.0f;
+    m_boostGauge->m_gauge->setBandCount(4);
+    m_boostGauge->m_gauge->setBand(
+        { m_app->getBlue(), 0, 15, 3.0f, 6.0f, shortenAngle, shortenAngle }, 0);
+    m_boostGauge->m_gauge->setBand(
+        { m_app->getForegroundColor(), 15, 30, 3.0f, 6.0f, shortenAngle, shortenAngle }, 1);
+    m_boostGauge->m_gauge->setBand(
+        { m_app->getOrange(), 30, 45, 3.0f, 6.0f, shortenAngle, shortenAngle }, 2);
+    m_boostGauge->m_gauge->setBand(
+        { m_app->getRed(), 45, 60, 3.0f, 6.0f, shortenAngle, shortenAngle }, 3);
 
     m_volumetricEffGauge->m_title = "VOLUMETRIC EFF.";
     m_volumetricEffGauge->m_unit = "%";
@@ -241,9 +270,14 @@ void RightGaugeCluster::renderFuelAirCluster(const Bounds &bounds) {
     constexpr double ambientPressure = units::pressure(1.0, units::atm);
     constexpr double ambientTemperature = units::celcius(25.0);
 
-    Grid grid = { 1, 3 };
+    Grid grid = { 1, 4 };
     const Bounds manifoldVacuum = grid.get(right, 0, 0, 1, 1);
     m_manifoldVacuumGauge->m_bounds = manifoldVacuum;
+
+    const Bounds boostBounds = grid.get(right, 0, 1, 1, 1);
+    m_boostGauge->m_bounds = boostBounds;
+    m_boostGauge->m_gauge->m_value = (float)units::convert(
+        std::fmax(getManifoldPressure() - ambientPressure, 0.0), units::psi);
 
     const double vacuumReading = getManifoldPressureWithUnits(ambientPressure);
     if (m_isAbsolute) {
@@ -268,12 +302,12 @@ void RightGaugeCluster::renderFuelAirCluster(const Bounds &bounds) {
         ? 0.0
         : (actualAirPerSecond / theoreticalAirPerSecond);
 
-    const Bounds cfmBounds = grid.get(right, 0, 1, 1, 1);
+    const Bounds cfmBounds = grid.get(right, 0, 2, 1, 1);
     m_intakeCfmGauge->m_bounds = cfmBounds;
     m_intakeCfmGauge->m_gauge->m_value =
         (float)units::convert(actualAirPerSecond, units::scfm);
 
-    const Bounds volumetricEfficiencyBounds = grid.get(right, 0, 2, 1, 1);
+    const Bounds volumetricEfficiencyBounds = grid.get(right, 0, 3, 1, 1);
     m_volumetricEffGauge->m_bounds = volumetricEfficiencyBounds;
     m_volumetricEffGauge->m_gauge->m_value = 100.0f * (float)volumetricEfficiency;
 }

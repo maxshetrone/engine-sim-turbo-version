@@ -44,6 +44,7 @@ class RightGaugeCluster : public UiElement {
         LabeledGauge *m_tachometer;
         LabeledGauge *m_speedometer;
         LabeledGauge *m_manifoldVacuumGauge;
+        LabeledGauge *m_boostGauge;
         LabeledGauge *m_intakeCfmGauge;
         LabeledGauge *m_volumetricEffGauge;
         FuelCluster *m_fuelCluster;

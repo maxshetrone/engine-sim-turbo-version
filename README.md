@@ -62,6 +62,11 @@ repository).
   `backflow_atmospheric_mixing`, pops & burbles sample layer, 2-step loop
   sound.
 - **Discord Rich Presence** — shows the loaded engine, updates on reload.
+- **Turbo visuals & BOOST gauge** — the turbocharger drawing has a procedural
+  exhaust pipe from the cylinder head into the turbine housing (it follows
+  `position_x` / `position_y`), a stack going up from the turbo that shoots
+  small flames when the crackle/pops layer fires, and a small white hub the
+  blades spin on. The right gauge cluster gained a **BOOST** (psi) gauge.
 - **Demo engines** — `assets/engines/turbo-mod-demos/` (01–09) plus showcase
   engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R).
 
@@ -124,6 +129,23 @@ Binaries and DLLs are not committed to this repository. To run the game:
 2. Copy your freshly built `engine-sim-app.exe` (and `turbo-check.exe`) over
    the ones in `bin`.
 3. Run `bin/engine-sim-app.exe`.
+
+## Making a release zip
+
+`tools/make-release.ps1` assembles the zip for a release:
+
+- `bin/` — `engine-sim-app.exe`, its runtime DLLs and a `delta.conf` that
+  points the exe at the `delta/` folder (shaders + fonts) next to it;
+- `delta/` — the delta engine shader and font files from
+  `dependencies/submodules/delta-studio/engines/basic/`;
+- `assets/` — engines, themes, sound library (minus `backfire-sounds/unused/`);
+- `es/` — the `.mr` scripting definitions;
+- `README.md` and `LICENSE` at the root.
+
+Source code, `build/` and `dependencies/` are left out, which keeps the zip
+around 55 MB instead of ~170 MB. **The `delta/` folder and `bin/delta.conf`
+are required** — without them the exe cannot find its shaders and crashes on
+startup.
 
 ## Sound sample packs
 

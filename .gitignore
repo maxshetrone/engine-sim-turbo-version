@@ -16,6 +16,9 @@ compile_commands.json
 # build output & binaries
 bin/
 
+# release zips (produced by tools/make-release.ps1)
+release/
+
 # dependency checkouts (fetched with tools/setup-dependencies.ps1)
 dependencies/submodules/
 
