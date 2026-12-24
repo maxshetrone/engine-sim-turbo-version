@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.3.0** — the version string lives in
+**Current release: v1.3.1** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -90,6 +90,13 @@ repository).
   more direct (less reverb) and flows ~1.6x more freely at the outlet.
 - **Keybinds screen** — a KEYBINDS button on the dash (also `[Tab]`) opens a
   full page listing every key and what it does.
+- **Settings are remembered** — the game saves its settings to `settings.cfg`
+  next to the exe and restores them on the next start: volume `[Z]`,
+  convolution `[X]`, high-frequency gain `[C]`, low-frequency noise `[V]`,
+  high-frequency noise `[B]`, simulation frequency `[N]`, auto-shift `[P]`,
+  exhaust cutout `[O]`, and the loaded engine. If the saved engine no longer
+  exists the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no engine
+  (pick another engine with LOAD ENGINE).
 - **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
   rpm live in the app (100 rpm steps, hold `[Shift]` for 500).
 - **Electronic boost control (EBC)** — `boost_controller`, gain, response
@@ -184,6 +191,12 @@ Binaries and DLLs are not committed to this repository. To run the game:
    the ones in `bin`.
 3. Run `bin/engine-sim-app.exe`.
 
+The game writes its settings to `settings.cfg` in the working directory
+(`bin/settings.cfg`): volume and the other mixer trims, the simulation
+frequency, the auto-shift / exhaust cutout toggles and the engine you loaded
+last. Replacing the exe keeps the file, so your settings survive new builds.
+Delete the file to reset everything to the script defaults.
+
 ## Making a release zip
 
 `tools/make-release.ps1` assembles the zip for a release:
@@ -202,7 +215,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.3.0.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.3.1.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source). When a new zip is built, older `ES2D-Turbo-*.zip` files in
 `release/` are moved into `release/old_versions/` automatically, so

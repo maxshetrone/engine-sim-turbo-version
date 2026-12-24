@@ -7,6 +7,25 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.3.1 — 2026-12-24
+
+### Added
+- **Settings persistence** — the game saves its settings to `settings.cfg`
+  (next to the exe) and restores them on the next start: the audio trims
+  (volume `[Z]`, convolution `[X]`, high-frequency gain `[C]`, low-frequency
+  noise `[V]`, high-frequency noise `[B]`), the simulation frequency `[N]`,
+  the auto-shift `[P]` and exhaust cutout `[O]` toggles, and the loaded
+  engine. Saved whenever a setting changes and on exit; safe to delete.
+- If the engine saved in `settings.cfg` no longer exists (or no longer
+  compiles), the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no
+  engine (the game stays usable, load another engine with LOAD ENGINE).
+
+### Fixed
+- The shift light LED was drawn over the "ENGINE SPEED" title text; it now
+  sits in the blank top-left corner of the dial.
+- The "no engine" state no longer crashes on startup (the empty simulator
+  was created through a null engine pointer).
+
 ## v1.3.0 — 2026-12-24
 
 ### Added

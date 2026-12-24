@@ -567,7 +567,16 @@ lists every key and what it does. Click anywhere on the page or press `[Tab]`
 to go back.
 
 **Shift light (new in v1.3.0):** the tachometer frame turns orange from 94%
-of the redline and flashes red from 98.5%.
+of the redline and flashes red from 98.5% (the LED sits in the top-left
+corner of the dial).
+
+**Settings persistence (new in v1.3.1):** the game saves `settings.cfg` next
+to the exe and restores it on the next start — the audio trims
+(`[Z]` volume, `[X]` convolution, `[C]` hf gain, `[V]` lf noise, `[B]` hf
+noise), the simulation frequency `[N]`, the auto-shift `[P]` and exhaust
+cutout `[O]` toggles, and the loaded engine script. If the saved engine no
+longer exists the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no
+engine. Delete `settings.cfg` to reset to script defaults.
 
 ## Full example — sequential twin-turbo + water-meth + E85
 
@@ -621,6 +630,13 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.3.1
+
+- **Settings persistence** — `settings.cfg` keeps the audio trims, sim
+  frequency, auto-shift / cutout toggles and the loaded engine between runs.
+- Missing saved engine → `SAVED ENGINE NOT FOUND: <path>`, no engine loaded.
+- Shift light LED moved out of the "ENGINE SPEED" title into the dial corner.
 
 ## What's new in v1.3.0
 

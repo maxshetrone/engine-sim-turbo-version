@@ -210,6 +210,26 @@ class EngineSimApplication {
         double m_convolutionUser;
         void applyConvolution();
 
+        // Persisted user settings (settings.cfg in the working directory):
+        // the loaded engine plus the audio trims (volume [Z], convolution
+        // [X], high-frequency gain [C], low-frequency noise [V], high
+        // frequency noise [B]), the simulation frequency [N] and the
+        // auto-shift [P] / exhaust cutout [O] toggles. Saved when they
+        // change and on exit; restored when the game starts.
+        // A saved value < 0 means "not saved": use the script default.
+        std::string m_settingsEnginePath;
+        double m_savedVolume;
+        double m_savedConvolution;
+        double m_savedHfGain;
+        double m_savedLfNoise;
+        double m_savedHfNoise;
+        double m_savedSimFrequency;
+        int m_savedAutoShift;      // -1 = not saved, 0 = off, 1 = on
+        int m_savedExhaustCutout;  // -1 = not saved, 0 = off, 1 = on
+        bool m_settingsDirty;
+        void loadSettings();
+        void saveSettings();
+
         std::string m_currentScriptPath;
         bool m_engineDialogRequested;
 

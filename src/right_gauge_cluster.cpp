@@ -234,10 +234,12 @@ void RightGaugeCluster::renderShiftLight(const Bounds &tach) {
 
     drawFrame(tach, 3.0f, color, color, false);
 
-    // LED in the top-right corner of the tach.
-    const Bounds led = tach.verticalSplit(0.90f, 1.0f)
-        .horizontalSplit(0.62f, 0.74f)
-        .inset(5.0f);
+    // LED in the blank top-left corner of the dial. The top ~10% strip of the
+    // bounds is the "ENGINE SPEED" title, so stay below it - the corner of
+    // the gauge area is empty (the dial is a circle).
+    const Bounds dialArea = tach.verticalSplit(0.0f, 0.88f);
+    const Bounds led = dialArea.verticalSplit(0.72f, 0.86f)
+        .horizontalSplit(0.04f, 0.17f);
     drawBox(led, color);
 }
 

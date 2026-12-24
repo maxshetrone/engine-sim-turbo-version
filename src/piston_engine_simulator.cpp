@@ -250,6 +250,14 @@ void PistonEngineSimulator::loadSimulation(Engine *engine, Vehicle *vehicle, Tra
     m_vehicle = vehicle;
     m_transmission = transmission;
 
+    if (engine == nullptr) {
+        // "No engine" state (e.g. the saved engine failed to load): keep an
+        // empty simulator. Simulator::startFrame() steps 0 frames while the
+        // engine is null, so the app just sits idle until an engine is loaded.
+        initializeSynthesizer();
+        return;
+    }
+
     const int crankCount = m_engine->getCrankshaftCount();
     const int cylinderCount = m_engine->getCylinderCount();
     const int linkCount = cylinderCount * 2;

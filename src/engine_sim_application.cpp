@@ -19,6 +19,7 @@
 #include "../include/csv_io.h"
 #include "../include/exhaust_system.h"
 #include "../include/feedback_comb_filter.h"
+#include "../include/piston_engine_simulator.h"
 #include "../include/utilities.h"
 
 #include "../scripting/include/compiler.h"
@@ -40,7 +41,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.3.0";
+std::string EngineSimApplication::s_buildVersion = "1.3.1";
 
 EngineSimApplication::EngineSimApplication() {
     m_assetPath = "";
@@ -89,6 +90,18 @@ EngineSimApplication::EngineSimApplication() {
     m_autoShift = false;
     m_exhaustCutout = false;
     m_convolutionUser = 1.0;
+
+    m_settingsEnginePath = "";
+    m_savedVolume = -1.0;
+    m_savedConvolution = -1.0;
+    m_savedHfGain = -1.0;
+    m_savedLfNoise = -1.0;
+    m_savedHfNoise = -1.0;
+    m_savedSimFrequency = -1.0;
+    m_savedAutoShift = -1;
+    m_savedExhaustCutout = -1;
+    m_settingsDirty = false;
+
     m_engineDialogRequested = false;
     m_currentScriptPath = "../assets/main.mr";
     m_iceEngine = nullptr;
@@ -188,7 +201,20 @@ void EngineSimApplication::initialize() {
     m_textRenderer.SetRenderer(m_engine.GetUiRenderer());
     m_textRenderer.SetFont(m_engine.GetConsole()->GetFont());
 
-    if (!loadScript()) {
+    // Restore the settings saved by the previous session (settings.cfg).
+    loadSettings();
+
+    if (!m_settingsEnginePath.empty()) {
+        // The engine loaded last time: try to load it again. If it no longer
+        // exists (or no longer compiles): report it and load no engine.
+        if (!loadEngineScriptFile(m_settingsEnginePath)) {
+            loadEngine(nullptr, nullptr, nullptr);
+            refreshUserInterface();
+            m_infoCluster->setLogMessage(
+                "SAVED ENGINE NOT FOUND: " + m_settingsEnginePath);
+        }
+    }
+    else if (!loadScript()) {
         // The startup script could not be compiled: enter the "no engine" state
         loadEngine(nullptr, nullptr, nullptr);
         refreshUserInterface();
@@ -448,6 +474,12 @@ void EngineSimApplication::run() {
 
         processEngineInput();
 
+        // Persist changed settings (volume, audio trims, toggles, engine).
+        if (m_settingsDirty) {
+            m_settingsDirty = false;
+            saveSettings();
+        }
+
         if (m_engine.ProcessKeyDown(ysKey::Code::Insert) &&
             m_engine.GetGameWindow()->IsActive()) {
             if (!isRecording() && readyToRecord()) {
@@ -481,6 +513,9 @@ void EngineSimApplication::run() {
         stopRecording();
     }
 
+    // Save the settings one last time on exit.
+    saveSettings();
+
     m_simulator->endAudioRenderingThread();
 }
 
@@ -506,6 +541,31 @@ void EngineSimApplication::loadEngine(
 
     m_dynoRun = DynoRun();
 
+    // Carry the user's audio settings across engine loads: the live values
+    // from the running simulator if there is one (loading another engine, or
+    // leaving the "no engine" state), otherwise the values settings.cfg gave
+    // us at startup (or -1 = "use the script defaults").
+    double carryVolume = m_savedVolume;
+    double carryConvolution = m_savedConvolution;
+    double carryHfGain = m_savedHfGain;
+    double carryLfNoise = m_savedLfNoise;
+    double carryHfNoise = m_savedHfNoise;
+    double carrySimFrequency = m_savedSimFrequency;
+    int carryAutoShift = m_savedAutoShift;
+    int carryExhaustCutout = m_savedExhaustCutout;
+    if (m_simulator != nullptr) {
+        Synthesizer::AudioParameters current =
+            m_simulator->synthesizer().getAudioParameters();
+        carryVolume = current.volume;
+        carryHfGain = current.dF_F_mix;
+        carryLfNoise = current.airNoise;
+        carryHfNoise = current.inputSampleNoise;
+        carryConvolution = m_convolutionUser;
+        carrySimFrequency = m_simulator->getSimulationFrequency();
+        carryAutoShift = m_autoShift ? 1 : 0;
+        carryExhaustCutout = m_exhaustCutout ? 1 : 0;
+    }
+
     if (m_simulator != nullptr) {
         m_simulator->releaseSimulation();
         delete m_simulator;
@@ -530,9 +590,40 @@ void EngineSimApplication::loadEngine(
     m_vehicle = vehicle;
     m_transmission = transmission;
 
-    m_simulator = engine->createSimulator(vehicle, transmission);
-
     if (engine == nullptr || vehicle == nullptr || transmission == nullptr) {
+        // "No engine" state (e.g. the saved engine script no longer exists):
+        // keep an empty simulator that steps nothing, so the app stays alive
+        // and a new engine can still be loaded.
+        PistonEngineSimulator *emptySimulator = new PistonEngineSimulator;
+        Simulator::Parameters simulatorParams;
+        simulatorParams.systemType = Simulator::SystemType::NsvOptimized;
+        emptySimulator->initialize(simulatorParams);
+        emptySimulator->loadSimulation(nullptr, nullptr, nullptr);
+        m_simulator = emptySimulator;
+
+        // Keep the saved audio trims on the empty simulator too (the mixer
+        // gauges show them, and they carry over if an engine is loaded next).
+        {
+            Synthesizer::AudioParameters emptyParams =
+                emptySimulator->synthesizer().getAudioParameters();
+            if (carryVolume >= 0.0) {
+                emptyParams.volume = static_cast<float>(carryVolume);
+            }
+            if (carryHfGain >= 0.0) {
+                emptyParams.dF_F_mix = static_cast<float>(carryHfGain);
+            }
+            if (carryLfNoise >= 0.0) {
+                emptyParams.airNoise = static_cast<float>(carryLfNoise);
+            }
+            if (carryHfNoise >= 0.0) {
+                emptyParams.inputSampleNoise = static_cast<float>(carryHfNoise);
+            }
+            emptySimulator->synthesizer().setAudioParameters(emptyParams);
+            if (carrySimFrequency > 0.0) {
+                emptySimulator->setSimulationFrequency(carrySimFrequency);
+            }
+        }
+
         m_iceEngine = nullptr;
         m_viewParameters.Layer1 = 0;
 
@@ -540,6 +631,8 @@ void EngineSimApplication::loadEngine(
 
         return;
     }
+
+    m_simulator = engine->createSimulator(vehicle, transmission);
 
     createObjects(engine);
 
@@ -562,6 +655,41 @@ void EngineSimApplication::loadEngine(
     m_exhaustCutout = false;
     engine->setExhaustCutout(false);
     applyConvolution();
+
+    // Carried / saved settings override the script / app defaults: the audio
+    // trims, simulation frequency and the auto-shift / exhaust cutout toggles.
+    {
+        Synthesizer::AudioParameters carriedParams =
+            m_simulator->synthesizer().getAudioParameters();
+        if (carryVolume >= 0.0) {
+            carriedParams.volume = static_cast<float>(carryVolume);
+        }
+        if (carryHfGain >= 0.0) {
+            carriedParams.dF_F_mix = static_cast<float>(carryHfGain);
+        }
+        if (carryLfNoise >= 0.0) {
+            carriedParams.airNoise = static_cast<float>(carryLfNoise);
+        }
+        if (carryHfNoise >= 0.0) {
+            carriedParams.inputSampleNoise = static_cast<float>(carryHfNoise);
+        }
+        m_simulator->synthesizer().setAudioParameters(carriedParams);
+
+        if (carryConvolution >= 0.0) {
+            m_convolutionUser = carryConvolution;
+        }
+        if (carrySimFrequency > 0.0) {
+            m_simulator->setSimulationFrequency(carrySimFrequency);
+        }
+        if (carryAutoShift >= 0) {
+            m_autoShift = (carryAutoShift != 0);
+        }
+        if (carryExhaustCutout >= 0) {
+            m_exhaustCutout = (carryExhaustCutout != 0);
+            engine->setExhaustCutout(m_exhaustCutout);
+        }
+        applyConvolution();
+    }
 
     for (int i = 0; i < engine->getExhaustSystemCount(); ++i) {
         ImpulseResponse *response = engine->getExhaustSystem(i)->getImpulseResponse();
@@ -600,6 +728,86 @@ void EngineSimApplication::applyConvolution() {
     audioParams.convolution = static_cast<float>(
         clamp(m_convolutionUser * cutoutScale, 0.0, 4.0));
     m_simulator->synthesizer().setAudioParameters(audioParams);
+}
+
+// -----------------------------------------------------------------------------
+// Settings persistence (settings.cfg in the working directory)
+// -----------------------------------------------------------------------------
+
+void EngineSimApplication::loadSettings() {
+    m_settingsEnginePath.clear();
+    m_savedVolume = -1.0;
+    m_savedConvolution = -1.0;
+    m_savedHfGain = -1.0;
+    m_savedLfNoise = -1.0;
+    m_savedHfNoise = -1.0;
+    m_savedSimFrequency = -1.0;
+    m_savedAutoShift = -1;
+    m_savedExhaustCutout = -1;
+
+    std::ifstream file("settings.cfg");
+    if (!file.is_open()) return;
+
+    auto trim = [](std::string s) {
+        const size_t first = s.find_first_not_of(" \t\r\n");
+        if (first == std::string::npos) return std::string();
+        const size_t last = s.find_last_not_of(" \t\r\n");
+        return s.substr(first, last - first + 1);
+    };
+    auto toNumber = [](const std::string &s, double fallback) {
+        try { return std::stod(s); }
+        catch (...) { return fallback; }
+    };
+
+    std::string line;
+    while (std::getline(file, line)) {
+        const size_t equals = line.find('=');
+        if (equals == std::string::npos) continue;
+
+        const std::string key = trim(line.substr(0, equals));
+        const std::string value = trim(line.substr(equals + 1));
+        if (key.empty() || value.empty()) continue;
+
+        if (key == "engine") m_settingsEnginePath = value;
+        else if (key == "volume")
+            m_savedVolume = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "convolution")
+            m_savedConvolution = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "hf_gain")
+            m_savedHfGain = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "lf_noise")
+            m_savedLfNoise = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "hf_noise")
+            m_savedHfNoise = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "sim_frequency")
+            m_savedSimFrequency = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "auto_shift")
+            m_savedAutoShift = (toNumber(value, -1.0) > 0.5) ? 1 : 0;
+        else if (key == "exhaust_cutout")
+            m_savedExhaustCutout = (toNumber(value, -1.0) > 0.5) ? 1 : 0;
+    }
+}
+
+void EngineSimApplication::saveSettings() {
+    std::ofstream file("settings.cfg", std::ios::out);
+    if (!file.is_open()) return;
+
+    file << "# ES2D Turbo Version settings - saved by the game, safe to delete.\n";
+    file << "engine=" << m_loadedEngineScript << "\n";
+
+    if (m_simulator != nullptr) {
+        Synthesizer::AudioParameters audioParams =
+            m_simulator->synthesizer().getAudioParameters();
+        file << "volume=" << audioParams.volume << "\n";
+        file << "convolution=" << m_convolutionUser << "\n";
+        file << "hf_gain=" << audioParams.dF_F_mix << "\n";
+        file << "lf_noise=" << audioParams.airNoise << "\n";
+        file << "hf_noise=" << audioParams.inputSampleNoise << "\n";
+        file << "sim_frequency=" << m_simulator->getSimulationFrequency() << "\n";
+    }
+
+    file << "auto_shift=" << (m_autoShift ? 1 : 0) << "\n";
+    file << "exhaust_cutout=" << (m_exhaustCutout ? 1 : 0) << "\n";
 }
 
 void EngineSimApplication::drawGenerated(
@@ -857,8 +1065,9 @@ bool EngineSimApplication::loadEngineScriptFile(const std::string &scriptPath) {
     }
 
     // Remember the script the user actually picked: the dyno report is
-    // written next to it.
+    // written next to it, and settings.cfg reloads it on the next start.
     m_loadedEngineScript = chosen.string();
+    m_settingsDirty = true;
 
     return true;
 }
@@ -1098,6 +1307,7 @@ void EngineSimApplication::processEngineInput() {
 
         m_simulator->synthesizer().setAudioParameters(audioParams);
         fineControlInUse = true;
+        m_settingsDirty = true;
 
         m_infoCluster->setLogMessage("[Z] - Set volume to " + std::to_string(audioParams.volume));
     }
@@ -1109,6 +1319,7 @@ void EngineSimApplication::processEngineInput() {
         m_convolutionUser = clamp(m_convolutionUser + mouseWheelDelta * rate * dt);
         applyConvolution();
         fineControlInUse = true;
+        m_settingsDirty = true;
 
         m_infoCluster->setLogMessage("[X] - Set convolution level to " + std::to_string(m_convolutionUser));
     }
@@ -1122,6 +1333,7 @@ void EngineSimApplication::processEngineInput() {
 
         m_simulator->synthesizer().setAudioParameters(audioParams);
         fineControlInUse = true;
+        m_settingsDirty = true;
 
         m_infoCluster->setLogMessage("[C] - Set high freq. gain to " + std::to_string(audioParams.dF_F_mix));
     }
@@ -1135,6 +1347,7 @@ void EngineSimApplication::processEngineInput() {
 
         m_simulator->synthesizer().setAudioParameters(audioParams);
         fineControlInUse = true;
+        m_settingsDirty = true;
 
         m_infoCluster->setLogMessage("[V] - Set low freq. noise to " + std::to_string(audioParams.airNoise));
     }
@@ -1148,6 +1361,7 @@ void EngineSimApplication::processEngineInput() {
 
         m_simulator->synthesizer().setAudioParameters(audioParams);
         fineControlInUse = true;
+        m_settingsDirty = true;
 
         m_infoCluster->setLogMessage("[B] - Set high freq. noise to " + std::to_string(audioParams.inputSampleNoise));
     }
@@ -1162,6 +1376,7 @@ void EngineSimApplication::processEngineInput() {
 
         m_simulator->setSimulationFrequency(newSimulationFrequency);
         fineControlInUse = true;
+        m_settingsDirty = true;
 
         m_infoCluster->setLogMessage("[N] - Set simulation freq to " + std::to_string(m_simulator->getSimulationFrequency()));
     }
@@ -1290,6 +1505,7 @@ void EngineSimApplication::processEngineInput() {
             m_exhaustCutout = !m_exhaustCutout;
             m_iceEngine->setExhaustCutout(m_exhaustCutout);
             applyConvolution();
+            m_settingsDirty = true;
             m_infoCluster->setLogMessage(m_exhaustCutout
                 ? "EXHAUST CUTOUT OPEN" : "EXHAUST CUTOUT CLOSED");
         }
@@ -1298,6 +1514,7 @@ void EngineSimApplication::processEngineInput() {
     // [P] auto-shift (sequential gearbox mode) on / off.
     if (m_engine.ProcessKeyDown(ysKey::Code::P)) {
         m_autoShift = !m_autoShift;
+        m_settingsDirty = true;
         m_infoCluster->setLogMessage(m_autoShift
             ? "AUTO-SHIFT ENABLED" : "AUTO-SHIFT DISABLED");
     }

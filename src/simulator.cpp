@@ -213,14 +213,17 @@ void Simulator::initializeSynthesizer() {
     synthParams.audioBufferSize = 44100;
     synthParams.audioSampleRate = 44100;
     synthParams.inputBufferSize = 44100;
-    synthParams.inputChannelCount = m_engine->getExhaustSystemCount();
+    // No engine (the "no engine" state): a single silent input channel.
+    synthParams.inputChannelCount =
+        (m_engine != nullptr) ? m_engine->getExhaustSystemCount() : 1;
     synthParams.inputSampleRate = static_cast<float>(getSimulationFrequency());
     m_synthesizer.initialize(synthParams);
 
     // Apply the scripted convolution amount.
     Synthesizer::AudioParameters audioParams = m_synthesizer.getAudioParameters();
-    audioParams.convolution =
-        static_cast<float>(clamp(m_engine->getConvolution(), 0.0, 4.0));
+    audioParams.convolution = (m_engine != nullptr)
+        ? static_cast<float>(clamp(m_engine->getConvolution(), 0.0, 4.0))
+        : 1.0f;
     m_synthesizer.setAudioParameters(audioParams);
 }
 
