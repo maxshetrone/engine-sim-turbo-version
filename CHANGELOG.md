@@ -7,6 +7,54 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.6.0 — 2026-12-24 — customization
+
+### Added
+- **Custom themes from .mr files** — the theme list is now built from
+  `assets/themes/*.mr`: every file is compiled on demand (through a temporary
+  loader script, any `public node` works) and `[F4]` cycles everything found
+  — the six stock themes plus your own files. The display name comes from
+  the file name (`my_theme.mr` -> "My Theme"), the dash log shows
+  `THEME n/N: <name>` and the choice is saved **by name** in `settings.cfg`
+  (`theme=Night Vision`; numeric values from older versions are still read).
+  A theme that fails to compile is skipped; if no theme files can be read
+  the built-in palette table is used as a fallback.
+- **Per-element dashboard layouts** — plain-text `assets/layouts/*.layout`
+  files extend the `[F5]` layout cycle after the 14 built-in presets
+  (`LAYOUT n/N: <name> (CUSTOM)`). Custom layouts build on the Default
+  preset; `element <id> <x> <y> <w> <h>` moves/resizes any block or single
+  gauge (fractions of the window, origin bottom-left) and `hide <id>` /
+  `show <id>` hides it. 38 element ids cover the 7 blocks plus every gauge
+  and readout inside the right cluster (tach, speed, ignition, throttle,
+  afr, fuel, manifold, boost, air_scfm, vol_eff, egt, backpressure,
+  nitrous), the performance cluster (perf_fps, perf_rt_dt, perf_inv_speed,
+  perf_latency, perf_in_buffer, perf_frequency), the load-sim cluster
+  (load_indicators, load_clutch, load_gear, load_dyno_speed, load_torque,
+  load_power) and the mixer (mixer_vol, mixer_conv, mixer_hf_gain,
+  mixer_lf_noise, mixer_hf_noise, mixer_level). A moved cluster carries its
+  gauges proportionally; a gauge override places it anywhere on screen (the
+  shift light follows the tach). Layouts are saved by name
+  (`layout=Race Dash`). Two example layouts ship with the game:
+  `race_dash.layout` and `clean_dash.layout`.
+- **IMPORT THEME / IMPORT LAYOUT buttons** — the info panel now has a 2x2
+  button grid: LOAD ENGINE | KEYBINDS on top, IMPORT THEME | IMPORT LAYOUT
+  below. Each opens a file dialog, copies the picked `.mr` / `.layout` file
+  into `assets/themes` / `assets/layouts` and applies it immediately (the
+  file stays in the F4 / F5 cycle from then on).
+- **ES2D Turbo Designer** — companion website in its own repository:
+  https://maxshetrone.github.io/es2d-turbo-designer/ (source:
+  https://github.com/maxshetrone/es2d-turbo-designer). Offline single-page
+  editor: drag/resize/hide dash elements on a 1920x1080 schematic canvas,
+  live preview of the 11 theme colours with the six stock palettes as
+  presets, export `.layout`, export a theme `.mr`, import `.layout`.
+
+### Changed
+- `settings.cfg` is now read from / written to the executable's folder
+  instead of the process working directory (the file dialogs can change the
+  working directory, which could send the settings file elsewhere).
+- LOAD ENGINE and KEYBINDS button text size reduced from 14 to 12 to fit
+  the 2x2 button grid.
+
 ## v1.5.0 — 2026-12-24 — the street pack
 
 ### Added

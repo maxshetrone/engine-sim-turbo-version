@@ -25,6 +25,7 @@
 #include "../scripting/include/compiler.h"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstring>
@@ -43,7 +44,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.5.0";
+std::string EngineSimApplication::s_buildVersion = "1.6.0";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -265,6 +266,8 @@ EngineSimApplication::EngineSimApplication() {
     m_infoCluster = nullptr;
     m_loadEngineButton = nullptr;
     m_keybindsButton = nullptr;
+    m_importThemeButton = nullptr;
+    m_importLayoutButton = nullptr;
     m_keybindsPanel = nullptr;
     m_autoShift = false;
     m_exhaustCutout = false;
@@ -282,6 +285,8 @@ EngineSimApplication::EngineSimApplication() {
     m_settingsDirty = false;
 
     m_engineDialogRequested = false;
+    m_themeDialogRequested = false;
+    m_layoutDialogRequested = false;
     m_currentScriptPath = "../assets/main.mr";
     m_iceEngine = nullptr;
     m_mainRenderTarget = nullptr;
@@ -307,6 +312,11 @@ EngineSimApplication::~EngineSimApplication() {
 void EngineSimApplication::initialize(void *instance, ysContextObject::DeviceAPI api) {
     dbasic::Path modulePath = dbasic::GetModulePath();
     dbasic::Path confPath = modulePath.Append("delta.conf");
+
+    // settings.cfg lives next to the executable, so it is found no matter
+    // what the process working directory happens to be (the file dialogs
+    // used by LOAD ENGINE / IMPORT THEME / IMPORT LAYOUT can change it).
+    m_settingsPath = modulePath.Append("settings.cfg").ToString();
 
     std::string enginePath = "../dependencies/submodules/delta-studio/engines/basic";
     m_assetPath = "../assets";
@@ -382,7 +392,27 @@ void EngineSimApplication::initialize() {
 
     // Restore the settings saved by the previous session (settings.cfg).
     loadSettings();
-    m_layoutIndex = (m_savedLayout >= 0) ? (m_savedLayout % LayoutCount) : 0;
+
+    // Restore the layout by name: a built-in preset or a custom
+    // assets/layouts/*.layout file (found by scanning the folder, which is
+    // just cheap text parsing).
+    scanLayouts();
+    m_layoutIndex = 0;
+    if (!m_savedLayoutName.empty()) {
+        bool found = false;
+        for (int i = 0; i < LayoutCount && !found; ++i) {
+            if (m_savedLayoutName == LayoutPresets[i].name) {
+                m_layoutIndex = i;
+                found = true;
+            }
+        }
+        for (int i = 0; i < (int)m_customLayouts.size() && !found; ++i) {
+            if (m_savedLayoutName == m_customLayouts[i].name) {
+                m_layoutIndex = LayoutCount + i;
+                found = true;
+            }
+        }
+    }
 
     if (!m_settingsEnginePath.empty()) {
         // The engine loaded last time: try to load it again. If it no longer
@@ -636,6 +666,16 @@ void EngineSimApplication::run() {
         if (m_engineDialogRequested) {
             m_engineDialogRequested = false;
             openEngineLoadDialog();
+        }
+
+        if (m_themeDialogRequested) {
+            m_themeDialogRequested = false;
+            openThemeImportDialog();
+        }
+
+        if (m_layoutDialogRequested) {
+            m_layoutDialogRequested = false;
+            openLayoutImportDialog();
         }
 
         if (m_engine.ProcessKeyDown(ysKey::Code::Tab)) {
@@ -983,7 +1023,7 @@ void EngineSimApplication::loadSettings() {
     m_savedAutoShift = -1;
     m_savedExhaustCutout = -1;
 
-    std::ifstream file("settings.cfg");
+    std::ifstream file(m_settingsPath);
     if (!file.is_open()) return;
 
     auto trim = [](std::string s) {
@@ -1028,15 +1068,36 @@ void EngineSimApplication::loadSettings() {
         else if (key == "traction_control")
             m_savedTractionControl = std::fmax(0.0,
                 std::fmin(1.0, toNumber(value, -1.0)));
-        else if (key == "theme")
-            m_savedTheme = (int)toNumber(value, -1.0);
-        else if (key == "layout")
-            m_savedLayout = (int)toNumber(value, -1.0);
+        else if (key == "theme") {
+            // Themes are saved by name (a file in assets/themes); older
+            // versions saved an index into the built-in palette table.
+            const int idx = (int)toNumber(value, -999.0);
+            if (idx != -999) {
+                m_savedThemeName = (idx >= 0 && idx < ThemeCount)
+                    ? ThemePresets[idx].name : "";
+            }
+            else {
+                m_savedThemeName = value;
+            }
+        }
+        else if (key == "layout") {
+            // Layouts are saved by name (built-in preset name or the name
+            // derived from a custom assets/layouts/*.layout file); older
+            // versions saved a preset index.
+            const int idx = (int)toNumber(value, -999.0);
+            if (idx != -999) {
+                m_savedLayoutName = (idx >= 0 && idx < LayoutCount)
+                    ? LayoutPresets[idx].name : "";
+            }
+            else {
+                m_savedLayoutName = value;
+            }
+        }
     }
 }
 
 void EngineSimApplication::saveSettings() {
-    std::ofstream file("settings.cfg", std::ios::out);
+    std::ofstream file(m_settingsPath, std::ios::out);
     if (!file.is_open()) return;
 
     file << "# ES2D Turbo Version settings - saved by the game, safe to delete.\n";
@@ -1062,80 +1123,348 @@ void EngineSimApplication::saveSettings() {
     else if (m_savedTractionControl >= 0.0) {
         file << "traction_control=" << m_savedTractionControl << "\n";
     }
-    file << "theme=" << m_themeIndex << "\n";
-    file << "layout=" << m_layoutIndex << "\n";
+    if (!m_savedThemeName.empty()) {
+        file << "theme=" << m_savedThemeName << "\n";
+    }
+    if (!m_savedLayoutName.empty()) {
+        file << "layout=" << m_savedLayoutName << "\n";
+    }
 }
 
 // -----------------------------------------------------------------------------
 // Themes, layouts ([F4] / [F5]) and the demo engine picker ([ / ])
 // -----------------------------------------------------------------------------
 
-void EngineSimApplication::applyThemeColors(int index) {
-    const int i = ((index % ThemeCount) + ThemeCount) % ThemeCount;
-    const ThemePreset &t = ThemePresets[i];
+namespace {
 
-    m_applicationSettings.colorBackground = t.background;
-    m_applicationSettings.colorForeground = t.foreground;
-    m_applicationSettings.colorShadow = t.shadow;
-    m_applicationSettings.colorHighlight1 = t.highlight1;
-    m_applicationSettings.colorHighlight2 = t.highlight2;
-    m_applicationSettings.colorPink = t.pink;
-    m_applicationSettings.colorRed = t.red;
-    m_applicationSettings.colorOrange = t.orange;
-    m_applicationSettings.colorYellow = t.yellow;
-    m_applicationSettings.colorBlue = t.blue;
-    m_applicationSettings.colorGreen = t.green;
-
-    m_background = ysColor::srgbiToLinear(t.background);
-    m_foreground = ysColor::srgbiToLinear(t.foreground);
-    m_shadow = ysColor::srgbiToLinear(t.shadow);
-    m_highlight1 = ysColor::srgbiToLinear(t.highlight1);
-    m_highlight2 = ysColor::srgbiToLinear(t.highlight2);
-    m_pink = ysColor::srgbiToLinear(t.pink);
-    m_red = ysColor::srgbiToLinear(t.red);
-    m_orange = ysColor::srgbiToLinear(t.orange);
-    m_yellow = ysColor::srgbiToLinear(t.yellow);
-    m_blue = ysColor::srgbiToLinear(t.blue);
-    m_green = ysColor::srgbiToLinear(t.green);
+// "night_vision" -> "Night Vision"
+std::string NameFromStem(const std::string &stem) {
+    std::string name;
+    bool capitalize = true;
+    for (char c : stem) {
+        if (c == '_' || c == '-' || c == ' ') {
+            name += ' ';
+            capitalize = true;
+        }
+        else if (capitalize) {
+            name += (char)std::toupper((unsigned char)c);
+            capitalize = false;
+        }
+        else {
+            name += c;
+        }
+    }
+    return name;
 }
 
-int EngineSimApplication::findMatchingTheme() const {
-    for (int i = 0; i < ThemeCount; ++i) {
-        const ThemePreset &t = ThemePresets[i];
-        if (m_applicationSettings.colorBackground == t.background
-            && m_applicationSettings.colorForeground == t.foreground
-            && m_applicationSettings.colorOrange == t.orange)
+struct DashElementName {
+    DashElement id;
+    const char *name;
+};
+
+const DashElementName DashElementNames[] = {
+    { DashElement::EngineView, "engine_view" },
+    { DashElement::RightCluster, "right_cluster" },
+    { DashElement::OscCluster, "osc_cluster" },
+    { DashElement::PerfCluster, "perf_cluster" },
+    { DashElement::LoadCluster, "load_cluster" },
+    { DashElement::MixerCluster, "mixer_cluster" },
+    { DashElement::InfoCluster, "info_cluster" },
+    { DashElement::Tach, "tach" },
+    { DashElement::Speed, "speed" },
+    { DashElement::Ignition, "ignition" },
+    { DashElement::Throttle, "throttle" },
+    { DashElement::Manifold, "manifold" },
+    { DashElement::Boost, "boost" },
+    { DashElement::AirScfm, "air_scfm" },
+    { DashElement::VolEff, "vol_eff" },
+    { DashElement::Egt, "egt" },
+    { DashElement::Backpressure, "backpressure" },
+    { DashElement::Nitrous, "nitrous" },
+    { DashElement::Afr, "afr" },
+    { DashElement::Fuel, "fuel" },
+    { DashElement::PerfFps, "perf_fps" },
+    { DashElement::PerfRtDt, "perf_rt_dt" },
+    { DashElement::PerfInvSpeed, "perf_inv_speed" },
+    { DashElement::PerfLatency, "perf_latency" },
+    { DashElement::PerfInBuffer, "perf_in_buffer" },
+    { DashElement::PerfFrequency, "perf_frequency" },
+    { DashElement::LoadIndicators, "load_indicators" },
+    { DashElement::LoadClutch, "load_clutch" },
+    { DashElement::LoadGear, "load_gear" },
+    { DashElement::LoadDynoSpeed, "load_dyno_speed" },
+    { DashElement::LoadTorque, "load_torque" },
+    { DashElement::LoadPower, "load_power" },
+    { DashElement::MixerVol, "mixer_vol" },
+    { DashElement::MixerConv, "mixer_conv" },
+    { DashElement::MixerHfGain, "mixer_hf_gain" },
+    { DashElement::MixerLfNoise, "mixer_lf_noise" },
+    { DashElement::MixerHfNoise, "mixer_hf_noise" },
+    { DashElement::MixerLevel, "mixer_level" },
+};
+
+int FindDashElementId(const std::string &name) {
+    for (const DashElementName &e : DashElementNames) {
+        if (name == e.name) return (int)e.id;
+    }
+    return -1;
+}
+
+} // anonymous namespace
+
+void EngineSimApplication::applyThemeSettings(const ApplicationSettings &s) {
+    m_applicationSettings.colorBackground = s.colorBackground;
+    m_applicationSettings.colorForeground = s.colorForeground;
+    m_applicationSettings.colorShadow = s.colorShadow;
+    m_applicationSettings.colorHighlight1 = s.colorHighlight1;
+    m_applicationSettings.colorHighlight2 = s.colorHighlight2;
+    m_applicationSettings.colorPink = s.colorPink;
+    m_applicationSettings.colorRed = s.colorRed;
+    m_applicationSettings.colorOrange = s.colorOrange;
+    m_applicationSettings.colorYellow = s.colorYellow;
+    m_applicationSettings.colorBlue = s.colorBlue;
+    m_applicationSettings.colorGreen = s.colorGreen;
+
+    m_background = ysColor::srgbiToLinear(s.colorBackground);
+    m_foreground = ysColor::srgbiToLinear(s.colorForeground);
+    m_shadow = ysColor::srgbiToLinear(s.colorShadow);
+    m_highlight1 = ysColor::srgbiToLinear(s.colorHighlight1);
+    m_highlight2 = ysColor::srgbiToLinear(s.colorHighlight2);
+    m_pink = ysColor::srgbiToLinear(s.colorPink);
+    m_red = ysColor::srgbiToLinear(s.colorRed);
+    m_orange = ysColor::srgbiToLinear(s.colorOrange);
+    m_yellow = ysColor::srgbiToLinear(s.colorYellow);
+    m_blue = ysColor::srgbiToLinear(s.colorBlue);
+    m_green = ysColor::srgbiToLinear(s.colorGreen);
+}
+
+void EngineSimApplication::scanThemes() {
+    if (m_themesScanned) return;
+    m_themesScanned = true;
+    m_themes.clear();
+
+    namespace fs = std::filesystem;
+    const fs::path assetsRoot(m_assetPath);
+    std::error_code ec;
+    const fs::path themeDir = assetsRoot / "themes";
+
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(themeDir, ec), end;
+        !ec && it != end;
+        it.increment(ec))
+    {
+        if (it->path().extension() == ".mr") files.push_back(it->path());
+    }
+    std::sort(files.begin(), files.end());
+
+    const fs::path probePath = assetsRoot / "_theme_probe.mr";
+    for (const fs::path &file : files) {
+        // Find the theme's public node (the stock themes name it
+        // use_<name>_theme; any "public node <name>" works).
+        std::string nodeName;
+        {
+            std::ifstream in(file);
+            std::string line;
+            while (std::getline(in, line)) {
+                const size_t pos = line.find("public node");
+                if (pos == std::string::npos) continue;
+
+                size_t i = pos + 11;
+                while (i < line.size() && std::isspace((unsigned char)line[i])) ++i;
+                while (i < line.size()
+                    && (std::isalnum((unsigned char)line[i]) || line[i] == '_'))
+                {
+                    nodeName += line[i++];
+                }
+                break;
+            }
+        }
+        if (nodeName.empty()) continue;
+
+        const std::string relative =
+            file.lexically_relative(assetsRoot).generic_string();
+        {
+            std::ofstream probe(probePath, std::ios::out);
+            if (!probe.is_open()) continue;
+            probe << "import \"" << relative << "\"\n\n" << nodeName << "()\n";
+        }
+
+        ThemeEntry entry;
+        entry.file = relative;
+        entry.name = NameFromStem(file.stem().string());
+
+        es_script::Compiler compiler;
+        compiler.initialize();
+        if (compiler.compile(probePath.string().c_str())) {
+            const es_script::Compiler::Output output = compiler.execute();
+            entry.settings = output.applicationSettings;
+            m_themes.push_back(entry);
+        }
+        compiler.destroy();
+    }
+
+    std::error_code removeEc;
+    fs::remove(probePath, removeEc);
+
+    // Fall back to the built-in palettes if no theme files could be read.
+    if (m_themes.empty()) {
+        for (int i = 0; i < ThemeCount; ++i) {
+            const ThemePreset &t = ThemePresets[i];
+            ThemeEntry entry;
+            entry.name = t.name;
+            entry.file = "(built-in)";
+
+            ApplicationSettings &s = entry.settings;
+            s.colorBackground = t.background;
+            s.colorForeground = t.foreground;
+            s.colorShadow = t.shadow;
+            s.colorHighlight1 = t.highlight1;
+            s.colorHighlight2 = t.highlight2;
+            s.colorPink = t.pink;
+            s.colorRed = t.red;
+            s.colorOrange = t.orange;
+            s.colorYellow = t.yellow;
+            s.colorBlue = t.blue;
+            s.colorGreen = t.green;
+
+            m_themes.push_back(entry);
+        }
+    }
+}
+
+int EngineSimApplication::matchThemeByColors() const {
+    for (int i = 0; i < (int)m_themes.size(); ++i) {
+        const ApplicationSettings &s = m_themes[i].settings;
+        if (m_applicationSettings.colorBackground == s.colorBackground
+            && m_applicationSettings.colorForeground == s.colorForeground
+            && m_applicationSettings.colorOrange == s.colorOrange)
         {
             return i;
         }
     }
-    return 0;
+    return -1;
 }
 
 void EngineSimApplication::cycleTheme() {
-    m_themeIndex = (m_themeIndex + 1) % ThemeCount;
-    m_savedTheme = m_themeIndex;
-    applyThemeColors(m_themeIndex);
+    scanThemes();
+    if (m_themes.empty()) return;
+
+    if (m_themeIndex < 0 || m_themeIndex >= (int)m_themes.size()) {
+        // Work out where the current palette sits in the list first.
+        m_themeIndex = matchThemeByColors();
+        if (m_themeIndex < 0) m_themeIndex = (int)m_themes.size() - 1;
+    }
+
+    m_themeIndex = (m_themeIndex + 1) % (int)m_themes.size();
+    m_savedThemeName = m_themes[m_themeIndex].name;
+    applyThemeSettings(m_themes[m_themeIndex].settings);
     m_settingsDirty = true;
 
     // Rebuild the UI so every gauge picks up the new palette.
     refreshUserInterface();
 
     if (m_infoCluster != nullptr) {
-        m_infoCluster->setLogMessage(std::string("THEME: ")
-            + ThemePresets[m_themeIndex].name);
+        m_infoCluster->setLogMessage(std::string("THEME ")
+            + std::to_string(m_themeIndex + 1) + "/"
+            + std::to_string(m_themes.size()) + ": "
+            + m_themes[m_themeIndex].name);
     }
 }
 
 void EngineSimApplication::cycleLayout() {
-    m_layoutIndex = (m_layoutIndex + 1) % LayoutCount;
-    m_savedLayout = m_layoutIndex;
+    const int total = LayoutCount + (int)m_customLayouts.size();
+    if (total <= 0) return;
+
+    m_layoutIndex = (m_layoutIndex + 1) % total;
+    m_savedLayoutName = (m_layoutIndex < LayoutCount)
+        ? LayoutPresets[m_layoutIndex].name
+        : m_customLayouts[m_layoutIndex - LayoutCount].name;
     m_settingsDirty = true;
 
     if (m_infoCluster != nullptr) {
-        m_infoCluster->setLogMessage(std::string("LAYOUT: ")
-            + LayoutPresets[m_layoutIndex].name);
+        m_infoCluster->setLogMessage(std::string("LAYOUT ")
+            + std::to_string(m_layoutIndex + 1) + "/"
+            + std::to_string(total) + ": " + m_savedLayoutName
+            + (m_layoutIndex >= LayoutCount ? " (CUSTOM)" : ""));
     }
+}
+
+void EngineSimApplication::scanLayouts() {
+    namespace fs = std::filesystem;
+    m_customLayouts.clear();
+    m_customLayoutsScanned = true;
+
+    std::error_code ec;
+    const fs::path layoutDir = fs::path(m_assetPath) / "layouts";
+
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(layoutDir, ec), end;
+        !ec && it != end;
+        it.increment(ec))
+    {
+        if (it->path().extension() == ".layout") files.push_back(it->path());
+    }
+    std::sort(files.begin(), files.end());
+
+    for (const fs::path &file : files) {
+        CustomLayout layout;
+        layout.name = NameFromStem(file.stem().string());
+        layout.file = file.filename().string();
+
+        std::ifstream in(file);
+        if (!in.is_open()) continue;
+
+        std::string line;
+        while (std::getline(in, line)) {
+            const size_t hash = line.find('#');
+            if (hash != std::string::npos) line = line.substr(0, hash);
+
+            std::istringstream ss(line);
+            std::string token;
+            if (!(ss >> token)) continue;
+
+            if (token == "element") {
+                std::string id;
+                float x, y, w, h;
+                if (!(ss >> id >> x >> y >> w >> h)) continue;
+
+                const int el = FindDashElementId(id);
+                if (el < 0) continue;
+
+                LayoutOverride o;
+                o.element = el;
+                o.hasRect = true;
+                o.x = x; o.y = y; o.w = w; o.h = h;
+                layout.overrides.push_back(o);
+            }
+            else if (token == "hide" || token == "show") {
+                std::string id;
+                if (!(ss >> id)) continue;
+
+                const int el = FindDashElementId(id);
+                if (el < 0) continue;
+
+                LayoutOverride o;
+                o.element = el;
+                o.hidden = (token == "hide");
+                layout.overrides.push_back(o);
+            }
+        }
+
+        m_customLayouts.push_back(layout);
+    }
+}
+
+bool EngineSimApplication::resolveDashElement(DashElement id, Bounds *bounds) const {
+    const DashElementOverride &o = m_elementOverrides[(int)id];
+    if (o.hidden) return false;
+
+    if (o.hasRect && m_hasWindowBounds) {
+        *bounds = m_windowBounds
+            .horizontalSplit(o.x, o.x + o.w)
+            .verticalSplit(o.y, o.y + o.h);
+    }
+    return true;
 }
 
 void EngineSimApplication::cycleDemoEngine(int direction) {
@@ -1536,14 +1865,23 @@ bool EngineSimApplication::loadScript() {
         const es_script::Compiler::Output output = compiler.execute();
         configure(output.applicationSettings);
 
-        // A theme picked in the game ([F4]) overrides the script's theme;
-        // otherwise remember which built-in theme the script's colors match.
-        if (m_savedTheme >= 0) {
-            m_themeIndex = m_savedTheme % ThemeCount;
-            applyThemeColors(m_themeIndex);
+        // A theme picked in the game ([F4]) overrides the script's theme:
+        // find it by name among the .mr themes in assets/themes. Without a
+        // saved theme the script's colors are used as-is (cycleTheme()
+        // works out where they sit in the list when [F4] is pressed).
+        if (!m_savedThemeName.empty()) {
+            scanThemes();
+            bool found = false;
+            for (int i = 0; i < (int)m_themes.size() && !found; ++i) {
+                if (m_themes[i].name == m_savedThemeName) {
+                    m_themeIndex = i;
+                    applyThemeSettings(m_themes[i].settings);
+                    found = true;
+                }
+            }
         }
         else {
-            m_themeIndex = findMatchingTheme();
+            m_themeIndex = -1;
         }
 
         engine = output.engine;
@@ -1619,6 +1957,156 @@ void EngineSimApplication::openEngineLoadDialog() {
         }
     }
 #endif /* _WIN32 */
+}
+
+void EngineSimApplication::requestThemeImportDialog() {
+    m_themeDialogRequested = true;
+}
+
+void EngineSimApplication::openThemeImportDialog() {
+#if defined(_WIN32)
+    namespace fs = std::filesystem;
+
+    std::error_code ec;
+    const fs::path themesDir = fs::absolute(fs::path(m_assetPath) / "themes", ec);
+    const std::string initialDir = themesDir.string();
+
+    char filename[MAX_PATH] = { 0 };
+
+    OPENFILENAMEA ofn = {};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = nullptr;
+    ofn.lpstrFilter = "Theme scripts (*.mr)\0*.mr\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile = filename;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrInitialDir = initialDir.c_str();
+    ofn.lpstrTitle = "Import Theme";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetOpenFileNameA(&ofn) != 0) {
+        if (importThemeFile(filename)) {
+            m_infoCluster->setLogMessage("THEME: " + m_savedThemeName);
+        }
+        else {
+            m_infoCluster->setLogMessage(
+                "THEME FAILED TO LOAD (NEEDS A public node AND valid COLORS)");
+        }
+    }
+#endif /* _WIN32 */
+}
+
+bool EngineSimApplication::importThemeFile(const std::string &themePath) {
+    namespace fs = std::filesystem;
+
+    std::error_code ec;
+    const fs::path assetsRoot = fs::weakly_canonical(fs::path(m_assetPath), ec);
+    if (ec) return false;
+
+    const fs::path chosen = fs::weakly_canonical(fs::path(themePath), ec);
+    if (ec) return false;
+
+    if (!fs::is_regular_file(chosen, ec) || ec) return false;
+
+    // Drop the file into assets/themes so it survives restarts and takes part
+    // in the [F4] theme cycle.
+    const fs::path themesDir = assetsRoot / "themes";
+    fs::create_directories(themesDir, ec);
+
+    const fs::path dest = themesDir / chosen.filename();
+    if (chosen != dest) {
+        fs::copy_file(chosen, dest, fs::copy_options::overwrite_existing, ec);
+        if (ec) return false;
+    }
+
+    // Rescan the theme folder and select the theme that came from this file.
+    m_themesScanned = false;
+    scanThemes();
+
+    const std::string name = NameFromStem(dest.stem().string());
+    for (int i = 0; i < (int)m_themes.size(); ++i) {
+        if (m_themes[i].name == name) {
+            m_themeIndex = i;
+            m_savedThemeName = name;
+            applyThemeSettings(m_themes[i].settings);
+            m_settingsDirty = true;
+            refreshUserInterface();
+            return true;
+        }
+    }
+    return false;
+}
+
+void EngineSimApplication::requestLayoutImportDialog() {
+    m_layoutDialogRequested = true;
+}
+
+void EngineSimApplication::openLayoutImportDialog() {
+#if defined(_WIN32)
+    namespace fs = std::filesystem;
+
+    std::error_code ec;
+    const fs::path layoutsDir = fs::absolute(fs::path(m_assetPath) / "layouts", ec);
+    const std::string initialDir = layoutsDir.string();
+
+    char filename[MAX_PATH] = { 0 };
+
+    OPENFILENAMEA ofn = {};
+    ofn.lStructSize = sizeof(ofn);
+    ofn.hwndOwner = nullptr;
+    ofn.lpstrFilter = "Layout files (*.layout)\0*.layout\0All files (*.*)\0*.*\0";
+    ofn.lpstrFile = filename;
+    ofn.nMaxFile = MAX_PATH;
+    ofn.lpstrInitialDir = initialDir.c_str();
+    ofn.lpstrTitle = "Import Layout";
+    ofn.Flags = OFN_FILEMUSTEXIST | OFN_PATHMUSTEXIST | OFN_NOCHANGEDIR;
+
+    if (GetOpenFileNameA(&ofn) != 0) {
+        if (importLayoutFile(filename)) {
+            m_infoCluster->setLogMessage(
+                "LAYOUT: " + m_savedLayoutName + " (CUSTOM)");
+        }
+        else {
+            m_infoCluster->setLogMessage("FAILED TO IMPORT LAYOUT");
+        }
+    }
+#endif /* _WIN32 */
+}
+
+bool EngineSimApplication::importLayoutFile(const std::string &layoutPath) {
+    namespace fs = std::filesystem;
+
+    std::error_code ec;
+    const fs::path assetsRoot = fs::weakly_canonical(fs::path(m_assetPath), ec);
+    if (ec) return false;
+
+    const fs::path chosen = fs::weakly_canonical(fs::path(layoutPath), ec);
+    if (ec) return false;
+
+    if (!fs::is_regular_file(chosen, ec) || ec) return false;
+
+    // Drop the file into assets/layouts so it survives restarts and takes
+    // part in the [F5] layout cycle.
+    const fs::path layoutsDir = assetsRoot / "layouts";
+    fs::create_directories(layoutsDir, ec);
+
+    const fs::path dest = layoutsDir / chosen.filename();
+    if (chosen != dest) {
+        fs::copy_file(chosen, dest, fs::copy_options::overwrite_existing, ec);
+        if (ec) return false;
+    }
+
+    scanLayouts();
+
+    const std::string name = NameFromStem(dest.stem().string());
+    for (int i = 0; i < (int)m_customLayouts.size(); ++i) {
+        if (m_customLayouts[i].name == name) {
+            m_layoutIndex = LayoutCount + i;
+            m_savedLayoutName = name;
+            m_settingsDirty = true;
+            return true;
+        }
+    }
+    return false;
 }
 
 bool EngineSimApplication::loadEngineScriptFile(const std::string &scriptPath) {
@@ -2457,8 +2945,11 @@ void EngineSimApplication::renderScene() {
 
     if (m_screen == 0) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_windowBounds = windowBounds;
+        m_hasWindowBounds = true;
 
-        // Dash screen: the layout preset ([F5]) decides where everything goes.
+        // Dash screen: the active layout ([F5]: built-in presets + custom
+        // assets/layouts/*.layout files) decides where everything goes.
         m_engineView->setVisible(false);
         m_rightGaugeCluster->setVisible(false);
         m_oscCluster->setVisible(false);
@@ -2468,15 +2959,44 @@ void EngineSimApplication::renderScene() {
         m_infoCluster->setVisible(false);
         m_loadEngineButton->setActive(false);
         m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
         m_keybindsPanel->setActive(false);
 
-        const LayoutPreset &layout = LayoutPresets[m_layoutIndex];
-        for (int i = 0; i < layout.count; ++i) {
-            const LayoutRect &r = layout.rects[i];
-            const Bounds bounds = windowBounds
-                .horizontalSplit(r.x0, r.x1)
-                .verticalSplit(r.y0, r.y1);
-            switch (r.element) {
+        // Per-element overrides: only custom layouts use them.
+        for (int i = 0; i < (int)DashElement::Count; ++i) {
+            m_elementOverrides[i] = DashElementOverride();
+        }
+
+        if (m_layoutIndex >= LayoutCount
+            && m_layoutIndex - LayoutCount >= (int)m_customLayouts.size())
+        {
+            m_layoutIndex = 0;   // the layout list shrank (file removed)
+        }
+
+        // Custom layouts build on the Default preset: anything they don't
+        // mention stays where the default dash puts it.
+        const LayoutPreset &layout = (m_layoutIndex >= LayoutCount)
+            ? LayoutPresets[0]
+            : LayoutPresets[m_layoutIndex];
+
+        if (m_layoutIndex >= LayoutCount) {
+            const CustomLayout &cl = m_customLayouts[m_layoutIndex - LayoutCount];
+            for (const LayoutOverride &o : cl.overrides) {
+                DashElementOverride &t = m_elementOverrides[o.element];
+                if (o.hasRect) {
+                    t.hasRect = true;
+                    t.hidden = false;
+                    t.x = o.x; t.y = o.y; t.w = o.w; t.h = o.h;
+                }
+                else {
+                    t.hidden = o.hidden;
+                }
+            }
+        }
+
+        auto applyClusterBounds = [this](int element, const Bounds &bounds) {
+            switch (element) {
                 case LayoutEngine:
                     m_engineView->setDrawFrame(true);
                     m_engineView->setBounds(bounds);
@@ -2510,6 +3030,28 @@ void EngineSimApplication::renderScene() {
                 default:
                     break;
             }
+        };
+
+        // Preset / default cluster rects (skipping blocks the layout moved
+        // or hid).
+        for (int i = 0; i < layout.count; ++i) {
+            const LayoutRect &r = layout.rects[i];
+            const DashElementOverride &o = m_elementOverrides[r.element];
+            if (o.hidden || o.hasRect) continue;
+
+            applyClusterBounds(r.element, windowBounds
+                .horizontalSplit(r.x0, r.x1)
+                .verticalSplit(r.y0, r.y1));
+        }
+
+        // Cluster blocks moved by a custom layout.
+        for (int e = 0; e <= (int)DashElement::InfoCluster; ++e) {
+            const DashElementOverride &o = m_elementOverrides[e];
+            if (o.hidden || !o.hasRect) continue;
+
+            applyClusterBounds(e, windowBounds
+                .horizontalSplit(o.x, o.x + o.w)
+                .verticalSplit(o.y, o.y + o.h));
         }
 
         // LOAD ENGINE / KEYBINDS live in the info cluster when it is shown.
@@ -2519,15 +3061,26 @@ void EngineSimApplication::renderScene() {
             infoGrid.v_cells = 4;
             const Bounds titleBounds = infoGrid.get(m_infoCluster->m_bounds, 1, 0, 5, 2);
             // Place the buttons in the empty area right of the sub-title lines,
-            // below the large "ENGINE SIMULATOR" title text
+            // below the large "ENGINE SIMULATOR" title text. Four buttons in a
+            // 2x2 grid: LOAD ENGINE | KEYBINDS on top, IMPORT THEME |
+            // IMPORT LAYOUT below.
             const Bounds buttonArea =
                 titleBounds.verticalSplit(0.0f, 0.55f).horizontalSplit(0.62f, 1.0f);
+            const Bounds buttonRowTop = buttonArea.verticalSplit(0.52f, 1.0f);
+            const Bounds buttonRowBottom = buttonArea.verticalSplit(0.0f, 0.48f);
+
             m_loadEngineButton->m_bounds =
-                buttonArea.horizontalSplit(0.0f, 0.48f).inset(5.0f);
+                buttonRowTop.horizontalSplit(0.0f, 0.48f).inset(3.0f);
             m_loadEngineButton->setActive(true);
             m_keybindsButton->m_bounds =
-                buttonArea.horizontalSplit(0.52f, 1.0f).inset(5.0f);
+                buttonRowTop.horizontalSplit(0.52f, 1.0f).inset(3.0f);
             m_keybindsButton->setActive(true);
+            m_importThemeButton->m_bounds =
+                buttonRowBottom.horizontalSplit(0.0f, 0.48f).inset(3.0f);
+            m_importThemeButton->setActive(true);
+            m_importLayoutButton->m_bounds =
+                buttonRowBottom.horizontalSplit(0.52f, 1.0f).inset(3.0f);
+            m_importLayoutButton->setActive(true);
         }
 
         if (m_oscCluster->isVisible()) {
@@ -2550,6 +3103,8 @@ void EngineSimApplication::renderScene() {
         m_infoCluster->setVisible(false);
         m_loadEngineButton->setActive(false);
         m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
         m_keybindsPanel->setActive(false);
     }
     else if (m_screen == 2) {
@@ -2573,6 +3128,8 @@ void EngineSimApplication::renderScene() {
         m_infoCluster->setVisible(false);
         m_loadEngineButton->setActive(false);
         m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
         m_keybindsPanel->setActive(false);
     }
     else if (m_screen == 3) {
@@ -2591,6 +3148,8 @@ void EngineSimApplication::renderScene() {
         m_infoCluster->setVisible(false);
         m_loadEngineButton->setActive(false);
         m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
 
         m_keybindsPanel->m_bounds = windowBounds;
         m_keybindsPanel->activate();
@@ -2649,6 +3208,8 @@ void EngineSimApplication::refreshUserInterface() {
     m_infoCluster = m_uiManager.getRoot()->addElement<InfoCluster>();
     m_loadEngineButton = m_uiManager.getRoot()->addElement<LoadEngineButton>();
     m_keybindsButton = m_uiManager.getRoot()->addElement<KeybindsButton>();
+    m_importThemeButton = m_uiManager.getRoot()->addElement<ImportThemeButton>();
+    m_importLayoutButton = m_uiManager.getRoot()->addElement<ImportLayoutButton>();
     m_keybindsPanel = m_uiManager.getRoot()->addElement<KeybindsPanel>();
 
     m_infoCluster->setEngine(m_iceEngine);

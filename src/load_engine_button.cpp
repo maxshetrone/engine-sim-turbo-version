@@ -5,9 +5,10 @@
 
 LoadEngineButton::LoadEngineButton() {
     m_text = "LOAD ENGINE";
-    // The button shares the title area with the KEYBINDS button, so the
-    // text has to fit in half of it.
-    m_fontSize = 14.0f;
+    // The button shares the info panel button area with the KEYBINDS,
+    // IMPORT THEME and IMPORT LAYOUT buttons (2x2 grid), so the text has to
+    // fit in a quarter of it.
+    m_fontSize = 12.0f;
 }
 
 LoadEngineButton::~LoadEngineButton() {

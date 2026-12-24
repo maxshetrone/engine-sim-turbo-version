@@ -29,6 +29,7 @@ dependencies/libraries/
 # runtime temp files written by the game
 assets/_loaded_engine.mr
 assets/_imported_engine.mr
+assets/_theme_probe.mr
 
 # reports written next to the engine scripts (dyno pulls, acceleration runs)
 *_dyno.txt

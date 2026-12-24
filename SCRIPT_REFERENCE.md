@@ -1,6 +1,6 @@
 # ES2D Turbo Version — Script Reference
 
-Every script value of the **ES2D Turbo Version** of Engine Simulator (v1.5.0):
+Every script value of the **ES2D Turbo Version** of Engine Simulator (v1.6.0):
 what each node / input is, its default, and what it does to the engine.
 
 This is the in-repo version of what the Engine Maker web tool showed in its
@@ -595,8 +595,8 @@ flow, fuel flame-speed curves.
 | `[M]` `[,]` | render layer next / previous |
 | `[1]`–`[5]` (hold) | slow motion 1/10 … 1/1000 speed |
 | `[F1]` / `[F2]`, `[F3]` | rotate the engine view, reset its angle |
-| `[F4]` | next theme (Default, Amateur, Bubble Gum, Minimalistic, Night Vision, Paper) — **new in v1.4.0** |
-| `[F5]` | next dash layout (14 layouts) — **new in v1.4.0** |
+| `[F4]` | next theme: every `.mr` file in `assets/themes/` — the six stock themes plus your own — **new in v1.4.0, extended in v1.6.0** |
+| `[F5]` | next dash layout: the 14 built-in presets, then `assets/layouts/*.layout` files — **new in v1.4.0, extended in v1.6.0** |
 | `[Tab]` | cycle screens: dash → engine view → engine + tach → **keybinds** → dash |
 | `[F]`, `[Insert]`, `[Escape]` | fullscreen, start/stop **video recording** (H.264 + AAC audio; saves `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`, relative to `bin\`; windowed needs an even window width), quit |
 
@@ -619,12 +619,68 @@ the saved engine no longer exists the game shows `SAVED ENGINE NOT FOUND:
 <path>` and loads no engine. Delete `settings.cfg` to reset to script
 defaults.
 
-**Themes & layouts (new in v1.4.0):** `[F4]` cycles six color themes (the
-same palettes as `assets/themes/*.mr`: Default, Amateur, Bubble Gum,
-Minimalistic, Night Vision, Paper); `[F5]` cycles 14 dash layouts (Default,
-Engine Wall, Dyno Sheet, Half & Half, Engine Top, Right Column, Wide Engine,
-Center Stage, Left Dash, Bottom Dash, Dyno + Engine, Tiny Tach, Tuner, Tach
-Only). Both choices are saved in `settings.cfg`.
+**Themes & layouts (new in v1.4.0, customizable since v1.6.0):** `[F4]`
+cycles every theme found in `assets/themes/*.mr` (Default, Amateur, Bubble
+Gum, Minimalistic, Night Vision, Paper, plus any theme file you drop in —
+each is compiled on demand, the file name gives the display name:
+`my_theme.mr` -> "My Theme") and `[F5]` cycles the 14 built-in dash layouts
+(Default, Engine Wall, Dyno Sheet, Half & Half, Engine Top, Right Column,
+Wide Engine, Center Stage, Left Dash, Bottom Dash, Dyno + Engine, Tiny Tach,
+Tuner, Tach Only) followed by the custom `assets/layouts/*.layout` files.
+Both choices are saved **by name** in `settings.cfg` (`theme=Night Vision`,
+`layout=Race Dash`).
+
+A theme file is a normal script with one `public node`:
+
+```mr
+import "engine_sim.mr"
+unit_names units()
+public node use_my_theme {
+    set_application_settings(
+        color_background: 0x0E1012, color_foreground: 0xFFFFFF,
+        color_shadow: 0x0E1012, color_highlight1: 0xEF4545,
+        color_highlight2: 0xFFFFFF, color_pink: 0xF394BE,
+        color_red: 0xEE4445, color_orange: 0xF4802A,
+        color_yellow: 0xFDBD2E, color_blue: 0x77CEE0,
+        color_green: 0xBDD869
+    )
+}
+```
+
+A layout file (`assets/layouts/*.layout`, plain text, `#` comments) builds
+on the Default preset and moves or hides any block or individual gauge:
+
+```
+# element <id> <x> <y> <w> <h>   fractions of the window, origin bottom-left
+# hide <id> / show <id>
+hide mixer_cluster
+hide perf_cluster
+element ignition 0.0 0.4444 0.3333 0.3333
+```
+
+Element ids — blocks: `engine_view`, `right_cluster`, `osc_cluster`,
+`perf_cluster`, `load_cluster`, `mixer_cluster`, `info_cluster`; right
+cluster: `tach`, `speed`, `ignition`, `throttle`, `afr`, `fuel`, `manifold`,
+`boost`, `air_scfm`, `vol_eff`, `egt`, `backpressure`, `nitrous`;
+performance cluster: `perf_fps`, `perf_rt_dt`, `perf_inv_speed`,
+`perf_latency`, `perf_in_buffer`, `perf_frequency`; load-sim cluster:
+`load_indicators`, `load_clutch`, `load_gear`, `load_dyno_speed`,
+`load_torque`, `load_power`; mixer: `mixer_vol`, `mixer_conv`,
+`mixer_hf_gain`, `mixer_lf_noise`, `mixer_hf_noise`, `mixer_level`. A gauge
+only shows while its cluster does; moving a cluster carries its
+(un-overridden) gauges along proportionally. Two example layouts ship with
+the game: `race_dash.layout` and `clean_dash.layout`.
+
+**IMPORT THEME / IMPORT LAYOUT buttons (new in v1.6.0):** the info panel
+button grid is LOAD ENGINE | KEYBINDS on top and IMPORT THEME | IMPORT
+LAYOUT below. Each opens a file dialog, copies the picked `.mr` / `.layout`
+file into `assets/themes` / `assets/layouts` and applies it immediately.
+
+**ES2D Turbo Designer (new in v1.6.0):** a free offline web page for
+building both file types visually (drag/resize/hide elements on a 1920x1080
+canvas, live theme colour preview, export `.layout` / theme `.mr`, import
+`.layout`): https://maxshetrone.github.io/es2d-turbo-designer/ — source:
+https://github.com/maxshetrone/es2d-turbo-designer.
 
 **Dashboard extras (new in v1.4.0):** the right cluster has **EGT** (exhaust
 gas temperature, °F) and **BACKPR.** (exhaust backpressure, psi) gauges
@@ -684,6 +740,24 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.6.0 — customization
+
+- **Custom themes** — `[F4]` now cycles every theme in `assets/themes/*.mr`
+  (stock six + your own `.mr` files, compiled on demand, named from the
+  file name, saved by name in `settings.cfg`).
+- **Per-element layouts** — `assets/layouts/*.layout` files join the `[F5]`
+  cycle: `element <id> <x> <y> <w> <h>` moves/resizes any block or gauge,
+  `hide <id>` hides it. 38 element ids, two example layouts shipped
+  (`race_dash.layout`, `clean_dash.layout`).
+- **IMPORT THEME / IMPORT LAYOUT buttons** — in the info panel next to LOAD
+  ENGINE / KEYBINDS: pick a file, it is copied into `assets/themes` /
+  `assets/layouts` and applied right away.
+- **ES2D Turbo Designer** — offline visual editor for both file types:
+  https://maxshetrone.github.io/es2d-turbo-designer/
+- `settings.cfg` now lives next to the executable (file dialogs can change
+  the working directory) and `theme=` / `layout=` are saved by name (old
+  numeric values are still read).
 
 ## What's new in v1.5.0 — the street pack
 

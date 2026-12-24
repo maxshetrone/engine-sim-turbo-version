@@ -193,23 +193,37 @@ void PerformanceCluster::render() {
 
     constexpr float shortenAngle = (float)units::angle(1.0, units::deg);
     const double idealTimePerTimestep = (1.0 / m_filteredSimulationFrequency);
+    // Each gauge asks the app for a layout override first (custom
+    // assets/layouts/*.layout files can move or hide any of them).
     m_timePerTimestepGauge->m_bounds = grid.get(m_bounds, 1, 0);
+    m_timePerTimestepGauge->setVisible(m_app->resolveDashElement(
+        DashElement::PerfRtDt, &m_timePerTimestepGauge->m_bounds));
     m_timePerTimestepGauge->m_gauge->m_value =
         (float)(m_timePerTimestep / idealTimePerTimestep) * 100.0f;
 
     m_fpsGauge->m_bounds = grid.get(m_bounds, 0, 0);
+    m_fpsGauge->setVisible(m_app->resolveDashElement(
+        DashElement::PerfFps, &m_fpsGauge->m_bounds));
     m_fpsGauge->m_gauge->m_value = m_app->getEngine()->GetAverageFramerate();
 
     m_simSpeedGauge->m_bounds = grid.get(m_bounds, 2, 0);
+    m_simSpeedGauge->setVisible(m_app->resolveDashElement(
+        DashElement::PerfInvSpeed, &m_simSpeedGauge->m_bounds));
     m_simSpeedGauge->m_gauge->m_value = 1 / (float)m_simulator->getSimulationSpeed();
 
     m_audioLagGauge->m_bounds = grid.get(m_bounds, 0, 1);
+    m_audioLagGauge->setVisible(m_app->resolveDashElement(
+        DashElement::PerfLatency, &m_audioLagGauge->m_bounds));
     m_audioLagGauge->m_gauge->m_value = (float)m_audioLatency * 100.0f;
 
     m_inputSamplesGauge->m_bounds = grid.get(m_bounds, 1, 1);
+    m_inputSamplesGauge->setVisible(m_app->resolveDashElement(
+        DashElement::PerfInBuffer, &m_inputSamplesGauge->m_bounds));
     m_inputSamplesGauge->m_gauge->m_value = (float)m_inputBufferUsage * 100.0f;
 
     m_simulationFrequencyGauge->m_bounds = grid.get(m_bounds, 2, 1);
+    m_simulationFrequencyGauge->setVisible(m_app->resolveDashElement(
+        DashElement::PerfFrequency, &m_simulationFrequencyGauge->m_bounds));
     m_simulationFrequencyGauge->m_gauge->m_value = (float)m_simulator->getSimulationFrequency();
 
     UiElement::render();

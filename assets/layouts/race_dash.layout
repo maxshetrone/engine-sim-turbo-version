@@ -1,0 +1,25 @@
+# ES2D Turbo Version layout - Race Dash
+#
+# Layout files live in assets/layouts/*.layout and are cycled with [F5]
+# (after the built-in presets). The name shown in the game comes from the
+# file name: race_dash.layout -> "Race Dash".
+#
+# Commands:
+#   element <id> <x> <y> <w> <h>   move/resize an element (fractions of the
+#                                  window, origin bottom-left, y up)
+#   hide <id>                      hide an element
+#   show <id>                      undo a hide
+#
+# Custom layouts build on the Default preset: anything not mentioned here
+# stays where the default dash puts it. Element ids are listed in the README
+# (or pick them visually in the layout designer).
+
+# Strip the audio-mixer and performance clutter...
+hide mixer_cluster
+hide perf_cluster
+
+# ...and use the freed left column for a big ignition (firing order) monitor.
+element ignition 0.0 0.4444 0.3333 0.3333
+
+# Move the nitrous bottle readout next to it, just above the load panel.
+element nitrous 0.0 0.3333 0.1667 0.1111

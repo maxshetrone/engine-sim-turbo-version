@@ -1,0 +1,24 @@
+# ES2D Turbo Version layout - Clean Dash
+#
+# Driving essentials only: no mixer, no performance gauges, no oscilloscope,
+# and the engine view gets the whole centre column.
+#
+# Commands:
+#   element <id> <x> <y> <w> <h>   fractions of the window, origin bottom-left
+#   hide <id>
+#   show <id>
+
+hide mixer_cluster
+hide perf_cluster
+hide osc_cluster
+
+# Exhaust sensors and the nitrous bottle are for tuning, not driving.
+hide egt
+hide backpressure
+hide nitrous
+
+# The engine view takes the full height of the centre column now.
+element engine_view 0.3333 0.0 0.3333 1.0
+
+# Big ignition (firing order) monitor in the freed left column.
+element ignition 0.0 0.3333 0.3333 0.3333

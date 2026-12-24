@@ -5,7 +5,8 @@
 
 KeybindsButton::KeybindsButton() {
     m_text = "KEYBINDS";
-    m_fontSize = 14.0f;
+    // Shares the info panel button area with the other three buttons.
+    m_fontSize = 12.0f;
 }
 
 KeybindsButton::~KeybindsButton() {

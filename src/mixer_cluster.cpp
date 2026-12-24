@@ -150,23 +150,37 @@ void MixerCluster::render() {
 
     Synthesizer::AudioParameters parameters = m_simulator->synthesizer().getAudioParameters();
 
+    // Each gauge asks the app for a layout override first (custom
+    // assets/layouts/*.layout files can move or hide any of them).
     m_volumeGauge->m_bounds = grid.get(m_bounds, 0, 0);
+    m_volumeGauge->setVisible(m_app->resolveDashElement(
+        DashElement::MixerVol, &m_volumeGauge->m_bounds));
     m_volumeGauge->m_gauge->m_value = (float)parameters.volume * 100.0f;
 
     m_convolutionGauge->m_bounds = grid.get(m_bounds, 1, 0);
+    m_convolutionGauge->setVisible(m_app->resolveDashElement(
+        DashElement::MixerConv, &m_convolutionGauge->m_bounds));
     m_convolutionGauge->m_gauge->m_value = (float)parameters.convolution * 100.0f;
 
     m_highFreqFilterGauge->m_bounds = grid.get(m_bounds, 2, 0);
+    m_highFreqFilterGauge->setVisible(m_app->resolveDashElement(
+        DashElement::MixerHfGain, &m_highFreqFilterGauge->m_bounds));
     m_highFreqFilterGauge->m_gauge->m_value = (float)parameters.dF_F_mix * 1000.0f;
 
     m_noise0Gauge->m_bounds = grid.get(m_bounds, 3, 0);
+    m_noise0Gauge->setVisible(m_app->resolveDashElement(
+        DashElement::MixerLfNoise, &m_noise0Gauge->m_bounds));
     m_noise0Gauge->m_gauge->m_value = (float)parameters.airNoise * 100.0f;
 
     m_noise1Gauge->m_bounds = grid.get(m_bounds, 4, 0);
+    m_noise1Gauge->setVisible(m_app->resolveDashElement(
+        DashElement::MixerHfNoise, &m_noise1Gauge->m_bounds));
     m_noise1Gauge->m_gauge->m_value = (float)parameters.inputSampleNoise * 100.0f;
 
     const double gain = m_simulator->synthesizer().getLevelerGain();
     m_levelerGauge->m_bounds = grid.get(m_bounds, 5, 0);
+    m_levelerGauge->setVisible(m_app->resolveDashElement(
+        DashElement::MixerLevel, &m_levelerGauge->m_bounds));
     m_levelerGauge->m_gauge->m_value =
         100.0f * (float)((gain - parameters.levelerMinGain) / parameters.levelerMaxGain);
 

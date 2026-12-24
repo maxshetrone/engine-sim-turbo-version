@@ -21,16 +21,50 @@
 #include "mixer_cluster.h"
 #include "info_cluster.h"
 #include "application_settings.h"
+#include "ui_math.h"
 #include "transmission.h"
 #include "load_engine_button.h"
 #include "keybinds_button.h"
 #include "keybinds_panel.h"
+#include "import_theme_button.h"
+#include "import_layout_button.h"
 
 #include "delta.h"
 #include "dtv.h"
 
 #include <string>
 #include <vector>
+
+// Dashboard elements (v1.6.0): the blocks of the dash screen (screen 0).
+// The first seven are the clusters placed by the built-in layout presets;
+// the rest are the individual gauges/readouts inside those clusters. Custom
+// layout files (assets/layouts/*.layout) can move or hide any of them:
+//   element <id> <x> <y> <w> <h>   (fractions of the window, y from bottom)
+//   hide <id>
+enum class DashElement : int {
+    EngineView = 0,
+    RightCluster,
+    OscCluster,
+    PerfCluster,
+    LoadCluster,
+    MixerCluster,
+    InfoCluster,
+
+    // Right gauge cluster
+    Tach, Speed, Ignition, Throttle, Manifold, Boost, AirScfm, VolEff,
+    Egt, Backpressure, Nitrous, Afr, Fuel,
+
+    // Performance cluster
+    PerfFps, PerfRtDt, PerfInvSpeed, PerfLatency, PerfInBuffer, PerfFrequency,
+
+    // Load simulation cluster
+    LoadIndicators, LoadClutch, LoadGear, LoadDynoSpeed, LoadTorque, LoadPower,
+
+    // Mixer cluster
+    MixerVol, MixerConv, MixerHfGain, MixerLfNoise, MixerHfNoise, MixerLevel,
+
+    Count
+};
 
 class EngineSimApplication {
     private:
@@ -50,6 +84,15 @@ class EngineSimApplication {
         void requestEngineLoadDialog();
         void openEngineLoadDialog();
         void loadEngine(Engine *engine, Vehicle *vehicle, Transmission *transmission);
+
+        // IMPORT THEME / IMPORT LAYOUT buttons: pick a file, copy it into
+        // assets/themes (assets/layouts) and select it right away.
+        void requestThemeImportDialog();
+        void requestLayoutImportDialog();
+        void openThemeImportDialog();
+        void openLayoutImportDialog();
+        bool importThemeFile(const std::string &themePath);
+        bool importLayoutFile(const std::string &layoutPath);
 
         // Keybinds screen: m_screen == 3, opened by the KEYBINDS button.
         void openKeybindsScreen() { m_screen = 3; }
@@ -203,6 +246,8 @@ class EngineSimApplication {
         InfoCluster *m_infoCluster;
         LoadEngineButton *m_loadEngineButton;
         KeybindsButton *m_keybindsButton;
+        ImportThemeButton *m_importThemeButton;
+        ImportLayoutButton *m_importLayoutButton;
         KeybindsPanel *m_keybindsPanel;
         SimulationObject::ViewParameters m_viewParameters;
 
@@ -226,6 +271,7 @@ class EngineSimApplication {
         // change and on exit; restored when the game starts.
         // A saved value < 0 means "not saved": use the script default.
         std::string m_settingsEnginePath;
+        std::string m_settingsPath;
         double m_savedVolume;
         double m_savedConvolution;
         double m_savedHfGain;
@@ -253,16 +299,61 @@ class EngineSimApplication {
         bool m_intercoolerSpray = false;
 
         // Theme ([F4]) and layout ([F5]) selection.
-        int m_themeIndex = 0;
-        int m_savedTheme = -1;
+        // Themes are compiled from the .mr files in assets/themes (scanned on
+        // demand, so custom theme .mr files just need to be dropped in the
+        // folder). Layouts are the built-in presets plus any custom
+        // assets/layouts/*.layout files.
+        struct ThemeEntry {
+            std::string name;
+            std::string file;
+            ApplicationSettings settings;
+        };
+        std::vector<ThemeEntry> m_themes;
+        bool m_themesScanned = false;
+        int m_themeIndex = -1;             // -1 = not resolved yet
+        std::string m_savedThemeName;
+
         int m_layoutIndex = 0;
-        int m_savedLayout = -1;
+        std::string m_savedLayoutName;
 
         void cycleDemoEngine(int direction);
         void cycleTheme();
         void cycleLayout();
-        void applyThemeColors(int index);
-        int findMatchingTheme() const;
+        void scanThemes();
+        void applyThemeSettings(const ApplicationSettings &settings);
+        int matchThemeByColors() const;
+
+        // --- v1.6.0 dashboard element layout ------------------------------
+        struct DashElementOverride {
+            bool hidden = false;
+            bool hasRect = false;
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        };
+        struct LayoutOverride {
+            int element = 0;   // DashElement
+            bool hidden = false;
+            bool hasRect = false;
+            float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+        };
+        struct CustomLayout {
+            std::string name;
+            std::string file;
+            std::vector<LayoutOverride> overrides;
+        };
+        DashElementOverride m_elementOverrides[(int)DashElement::Count];
+        std::vector<CustomLayout> m_customLayouts;
+        bool m_customLayoutsScanned = false;
+        Bounds m_windowBounds;
+        bool m_hasWindowBounds = false;
+
+    public:
+        // Called by the clusters while they lay out their elements: if the
+        // active layout overrides this element it either hides it (false) or
+        // replaces *bounds with the override rect (fractions of the window).
+        bool resolveDashElement(DashElement id, Bounds *bounds) const;
+
+    protected:
+        void scanLayouts();
 
         // --- v1.5.0 street pack -------------------------------------------
         // Nitrous: [N6] arms the bottle, hold [N7] to spray.
@@ -302,6 +393,8 @@ class EngineSimApplication {
 
         std::string m_currentScriptPath;
         bool m_engineDialogRequested;
+        bool m_themeDialogRequested;
+        bool m_layoutDialogRequested;
 
         bool m_paused;
 

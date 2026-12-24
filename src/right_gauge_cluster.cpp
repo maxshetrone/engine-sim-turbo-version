@@ -298,10 +298,11 @@ void RightGaugeCluster::render() {
 
     UiElement::render();
 
-    // Drawn after the children so the shift light sits on top of the tach.
-    const Bounds tach = tachSpeedCluster.horizontalSplit(0.0f, 0.5f)
-        .verticalSplit(0.5f, 1.0f);
-    renderShiftLight(tach);
+    // Drawn after the children so the shift light sits on top of the tach
+    // (it follows the tach wherever a custom layout moved it).
+    if (m_tachVisible) {
+        renderShiftLight(m_tachometer->m_bounds);
+    }
 }
 
 void RightGaugeCluster::renderShiftLight(const Bounds &tach) {
@@ -334,8 +335,13 @@ void RightGaugeCluster::renderTachSpeedCluster(const Bounds &bounds) {
     const Bounds left = bounds.horizontalSplit(0.0f, 0.5f);
     const Bounds right = bounds.horizontalSplit(0.5f, 1.0f);
 
+    // Every element below asks the app for a layout override first: a custom
+    // assets/layouts/*.layout file can move it anywhere or hide it.
     const Bounds tach = left.verticalSplit(0.5f, 1.0f);
     m_tachometer->m_bounds = tach;
+    m_tachVisible = m_app->resolveDashElement(
+        DashElement::Tach, &m_tachometer->m_bounds);
+    m_tachometer->setVisible(m_tachVisible);
     m_tachometer->m_gauge->m_value = (float)std::abs(getRpm());
 
     constexpr float shortenAngle = (float)units::angle(1.0, units::deg);
@@ -356,6 +362,8 @@ void RightGaugeCluster::renderTachSpeedCluster(const Bounds &bounds) {
 
     const Bounds speed = left.verticalSplit(0.0f, 0.5f);
     m_speedometer->m_bounds = speed;
+    m_speedometer->setVisible(m_app->resolveDashElement(
+        DashElement::Speed, &m_speedometer->m_bounds));
 
     m_speedometer->m_gauge->m_value = (m_speedUnits == "mph") 
         ? (float)units::convert(std::abs(getSpeed()), units::mile / units::hour) 
@@ -367,12 +375,20 @@ void RightGaugeCluster::renderTachSpeedCluster(const Bounds &bounds) {
     // bottom.
     const Bounds statusArea = right.verticalSplit(0.66f, 1.0f);
     m_combusionChamberStatus->m_bounds = statusArea;
+    m_combusionChamberStatus->setVisible(m_app->resolveDashElement(
+        DashElement::Ignition, &m_combusionChamberStatus->m_bounds));
 
     const Bounds sensorRow = right.verticalSplit(0.33f, 0.66f);
     m_egtGauge->m_bounds = sensorRow.horizontalSplit(0.0f, 0.5f);
+    m_egtGauge->setVisible(m_app->resolveDashElement(
+        DashElement::Egt, &m_egtGauge->m_bounds));
     m_backpressureGauge->m_bounds = sensorRow.horizontalSplit(0.5f, 1.0f);
+    m_backpressureGauge->setVisible(m_app->resolveDashElement(
+        DashElement::Backpressure, &m_backpressureGauge->m_bounds));
 
     m_nitrousGauge->m_bounds = right.verticalSplit(0.0f, 0.33f);
+    m_nitrousGauge->setVisible(m_app->resolveDashElement(
+        DashElement::Nitrous, &m_nitrousGauge->m_bounds));
 
     // EGT: average exhaust gas temperature (K -> degF).
     double egtK = 0.0;
@@ -419,13 +435,19 @@ void RightGaugeCluster::renderFuelAirCluster(const Bounds &bounds) {
 
     const Bounds throttle = left.verticalSplit(0.5f, 1.0f);
     m_throttleDisplay->m_bounds = throttle;
+    m_throttleDisplay->setVisible(m_app->resolveDashElement(
+        DashElement::Throttle, &m_throttleDisplay->m_bounds));
 
     const Bounds fuelSection = left.verticalSplit(0.0f, 0.5f);
     const Bounds afr = fuelSection.horizontalSplit(0.0f, 0.5f);
     m_afrCluster->m_bounds = afr;
+    m_afrCluster->setVisible(m_app->resolveDashElement(
+        DashElement::Afr, &m_afrCluster->m_bounds));
 
     const Bounds fuelConsumption = fuelSection.horizontalSplit(0.5f, 1.0f);
     m_fuelCluster->m_bounds = fuelConsumption;
+    m_fuelCluster->setVisible(m_app->resolveDashElement(
+        DashElement::Fuel, &m_fuelCluster->m_bounds));
 
     constexpr double ambientPressure = units::pressure(1.0, units::atm);
     constexpr double ambientTemperature = units::celcius(25.0);
@@ -433,9 +455,13 @@ void RightGaugeCluster::renderFuelAirCluster(const Bounds &bounds) {
     Grid grid = { 1, 4 };
     const Bounds manifoldVacuum = grid.get(right, 0, 0, 1, 1);
     m_manifoldVacuumGauge->m_bounds = manifoldVacuum;
+    m_manifoldVacuumGauge->setVisible(m_app->resolveDashElement(
+        DashElement::Manifold, &m_manifoldVacuumGauge->m_bounds));
 
     const Bounds boostBounds = grid.get(right, 0, 1, 1, 1);
     m_boostGauge->m_bounds = boostBounds;
+    m_boostGauge->setVisible(m_app->resolveDashElement(
+        DashElement::Boost, &m_boostGauge->m_bounds));
     m_boostGauge->m_gauge->m_value = (float)units::convert(
         std::fmax(getManifoldPressure() - ambientPressure, 0.0), units::psi);
 
@@ -464,11 +490,15 @@ void RightGaugeCluster::renderFuelAirCluster(const Bounds &bounds) {
 
     const Bounds cfmBounds = grid.get(right, 0, 2, 1, 1);
     m_intakeCfmGauge->m_bounds = cfmBounds;
+    m_intakeCfmGauge->setVisible(m_app->resolveDashElement(
+        DashElement::AirScfm, &m_intakeCfmGauge->m_bounds));
     m_intakeCfmGauge->m_gauge->m_value =
         (float)units::convert(actualAirPerSecond, units::scfm);
 
     const Bounds volumetricEfficiencyBounds = grid.get(right, 0, 3, 1, 1);
     m_volumetricEffGauge->m_bounds = volumetricEfficiencyBounds;
+    m_volumetricEffGauge->setVisible(m_app->resolveDashElement(
+        DashElement::VolEff, &m_volumetricEffGauge->m_bounds));
     m_volumetricEffGauge->m_gauge->m_value = 100.0f * (float)volumetricEfficiency;
 }
 

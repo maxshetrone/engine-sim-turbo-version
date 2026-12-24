@@ -159,19 +159,29 @@ void LoadSimulationCluster::render() {
     grid.h_cells = 3;
     grid.v_cells = 2;
 
-    const Bounds gearBounds = grid.get(m_bounds, 2, 0);
-    drawCurrentGear(gearBounds);
+    // Each element asks the app for a layout override first (custom
+    // assets/layouts/*.layout files can move or hide any of them).
+    Bounds gearBounds = grid.get(m_bounds, 2, 0);
+    if (m_app->resolveDashElement(DashElement::LoadGear, &gearBounds)) {
+        drawCurrentGear(gearBounds);
+    }
 
-    const Bounds clutchBounds = grid.get(m_bounds, 1, 0);
-    drawClutchPressureGauge(clutchBounds);
+    Bounds clutchBounds = grid.get(m_bounds, 1, 0);
+    if (m_app->resolveDashElement(DashElement::LoadClutch, &clutchBounds)) {
+        drawClutchPressureGauge(clutchBounds);
+    }
 
-    const Bounds systemStatusBounds = grid.get(m_bounds, 0, 0);
-    drawSystemStatus(systemStatusBounds);
+    Bounds systemStatusBounds = grid.get(m_bounds, 0, 0);
+    if (m_app->resolveDashElement(DashElement::LoadIndicators, &systemStatusBounds)) {
+        drawSystemStatus(systemStatusBounds);
+    }
 
     const Bounds dynoSpeedBounds = grid.get(m_bounds, 0, 1);
     m_dynoSpeedGauge->m_gauge->m_value = 
        (float)units::toRpm(std::abs(m_simulator->m_dyno.m_rotationSpeed));
     m_dynoSpeedGauge->m_bounds = dynoSpeedBounds;
+    m_dynoSpeedGauge->setVisible(m_app->resolveDashElement(
+        DashElement::LoadDynoSpeed, &m_dynoSpeedGauge->m_bounds));
 
     Engine *engine = m_simulator->getEngine();
 
@@ -188,12 +198,16 @@ void LoadSimulationCluster::render() {
         ? (float)m_filteredTorque
         : (float)m_peakTorque;
     m_torqueGauge->m_bounds = torqueBounds;
+    m_torqueGauge->setVisible(m_app->resolveDashElement(
+        DashElement::LoadTorque, &m_torqueGauge->m_bounds));
 
     const Bounds horsepowerBounds = grid.get(m_bounds, 2, 1);
     m_hpGauge->m_gauge->m_value = m_simulator->m_dyno.m_enabled
         ? (float)m_filteredHorsepower
         : (float)m_peakHorsepower;
     m_hpGauge->m_bounds = horsepowerBounds;
+    m_hpGauge->setVisible(m_app->resolveDashElement(
+        DashElement::LoadPower, &m_hpGauge->m_bounds));
 
     UiElement::render();
 }
