@@ -12,6 +12,7 @@
 #include "turbocharger_node.h"
 #include "twincharged_node.h"
 #include "sequential_turbo_node.h"
+#include "compound_turbo_node.h"
 #include "water_meth_node.h"
 
 #include "engine_sim.h"
@@ -91,6 +92,17 @@ namespace es_script {
                     m_sequentialTurbo->generatePrimary();
                 parameters.turbochargers[parameters.turbochargerCount++] =
                     m_sequentialTurbo->generateSecondary();
+            }
+            if (m_compoundTurbo != nullptr && m_compoundTurbo->isEnabled()
+                && parameters.turbochargerCount + 2 <= Engine::MaxTurbochargers)
+            {
+                // Compound turbos: low-pressure stage first, then the
+                // high-pressure stage (the pressure ratios multiply).
+                parameters.turbochargers[parameters.turbochargerCount++] =
+                    m_compoundTurbo->generateLowPressure();
+                parameters.turbochargers[parameters.turbochargerCount++] =
+                    m_compoundTurbo->generateHighPressure();
+                parameters.compoundTurbo = true;
             }
             if (m_waterMeth != nullptr && m_waterMeth->isEnabled()) {
                 parameters.waterMethEnabled = true;
@@ -222,6 +234,7 @@ namespace es_script {
             addInput("supercharger", &m_supercharger, InputTarget::Type::Object);
             addInput("twincharged", &m_twincharged, InputTarget::Type::Object);
             addInput("sequential_turbo", &m_sequentialTurbo, InputTarget::Type::Object);
+            addInput("compound_turbo", &m_compoundTurbo, InputTarget::Type::Object);
             addInput("water_meth", &m_waterMeth, InputTarget::Type::Object);
             addInput("simulation_frequency", &m_parameters.initialSimulationFrequency);
             addInput("hf_gain", &m_parameters.initialHighFrequencyGain);
@@ -265,6 +278,7 @@ namespace es_script {
         TurbochargerNode *m_supercharger = nullptr;
         TwinchargedNode *m_twincharged = nullptr;
         SequentialTurboNode *m_sequentialTurbo = nullptr;
+        CompoundTurboNode *m_compoundTurbo = nullptr;
         WaterMethNode *m_waterMeth = nullptr;
         IgnitionModuleNode *m_ignitionModule = nullptr;
         FuelNode *m_fuel = nullptr;

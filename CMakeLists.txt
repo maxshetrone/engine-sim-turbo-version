@@ -251,6 +251,8 @@ add_executable(engine-sim-app WIN32
     src/mixer_cluster.cpp
     src/info_cluster.cpp
     src/turbocharger_object.cpp
+    src/keybinds_button.cpp
+    src/keybinds_panel.cpp
 
     # Include files
     include/delta.h
@@ -270,6 +272,8 @@ add_executable(engine-sim-app WIN32
     include/cylinder_head_object.h
     include/ui_button.h
     include/load_engine_button.h
+    include/keybinds_button.h
+    include/keybinds_panel.h
     include/ui_utilities.h
     include/combustion_chamber_object.h
     include/oscilloscope.h

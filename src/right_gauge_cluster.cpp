@@ -23,6 +23,7 @@ RightGaugeCluster::RightGaugeCluster() {
     m_throttleDisplay = nullptr;
     m_fuelCluster = nullptr;
     m_isAbsolute = false;
+    m_shiftFlash = 0.0;
 }
 
 RightGaugeCluster::~RightGaugeCluster() {
@@ -193,6 +194,7 @@ void RightGaugeCluster::destroy() {
 }
 
 void RightGaugeCluster::update(float dt) {
+    m_shiftFlash += dt;
     m_combusionChamberStatus->m_engine = m_engine;
     m_throttleDisplay->m_engine = m_engine;
     m_afrCluster->m_engine = m_engine;
@@ -212,6 +214,31 @@ void RightGaugeCluster::render() {
     renderFuelAirCluster(fuelAirCluster);
 
     UiElement::render();
+
+    // Drawn after the children so the shift light sits on top of the tach.
+    const Bounds tach = tachSpeedCluster.horizontalSplit(0.0f, 0.5f)
+        .verticalSplit(0.5f, 1.0f);
+    renderShiftLight(tach);
+}
+
+void RightGaugeCluster::renderShiftLight(const Bounds &tach) {
+    const double rpm = std::abs(getRpm());
+    const double redlineRpm = units::toRpm(getRedline());
+    if (redlineRpm <= 100.0 || rpm < redlineRpm * 0.94) return;
+
+    // Orange from 94% of the redline, a hard red flash from 98.5%.
+    const bool hard = (rpm >= redlineRpm * 0.985);
+    const ysVector color = hard ? m_app->getRed() : m_app->getOrange();
+    const bool flashOn = !hard || (((int)(m_shiftFlash * 14.0)) % 2 == 0);
+    if (!flashOn) return;
+
+    drawFrame(tach, 3.0f, color, color, false);
+
+    // LED in the top-right corner of the tach.
+    const Bounds led = tach.verticalSplit(0.90f, 1.0f)
+        .horizontalSplit(0.62f, 0.74f)
+        .inset(5.0f);
+    drawBox(led, color);
 }
 
 void RightGaugeCluster::setEngine(Engine *engine) {

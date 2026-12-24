@@ -177,6 +177,14 @@ class Turbocharger {
             // surge/flutter (default 0.20); surgeStrength scales how hard.
             double surgeThreshold = 0.20;
             double surgeStrength = 1.0;
+
+            // Intercooler heat soak: the intercooler core heats up under
+            // sustained boost and loses up to intercoolerHeatSoak of its
+            // effectiveness, recovering off boost over the (slower) cool-down
+            // side of intercoolerThermalResponse. Water-air cores have much
+            // more thermal mass: they soak and recover ~2.5x slower.
+            double intercoolerHeatSoak = 0.35;
+            bool intercoolerWaterAir = false;
         };
 
     public:
@@ -210,6 +218,17 @@ class Turbocharger {
 
         // Modeled turbine inlet (exhaust back) pressure in Pa
         double getTurbinePressure() const { return m_turbinePressure; }
+
+        // Compressor map operating point: corrected air flow as a fraction of
+        // the wheel's rated flow (1.0 = rated), the efficiency multiplier the
+        // map applies (choke / surge losses) and whether the compressor is
+        // surging right now.
+        double getCompressorFlow() const { return m_compressorFlow; }
+        double getCompressorEfficiencyScale() const { return m_efficiencyScale; }
+        bool isSurging() const { return m_surging; }
+
+        // Intercooler heat soak state, 0 (cold) .. 1 (fully heat-soaked)
+        double getIntercoolerSoak() const { return m_intercoolerSoak; }
 
         // Turbo shaft angular velocity in rad/s and the integrated shaft angle
         double getShaftSpeed() const { return m_shaftSpeed; }
@@ -245,6 +264,10 @@ class Turbocharger {
         bool m_antiLagActive;
         double m_creep;
         double m_turbinePressure;
+        double m_compressorFlow;
+        double m_efficiencyScale;
+        double m_intercoolerSoak;
+        bool m_surging;
 };
 
 #endif /* ATG_ENGINE_SIM_TURBOCHARGER_H */

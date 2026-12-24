@@ -50,6 +50,11 @@ class Engine : public Part {
             // pressure ratios multiply instead of their boosts adding.
             bool twincharged = false;
 
+            // Compound turbos (compound_turbo(...)): two turbochargers in
+            // series - the low-pressure stage feeds the high-pressure stage,
+            // so their pressure ratios multiply as well.
+            bool compoundTurbo = false;
+
             double initialSimulationFrequency;
             double initialHighFrequencyGain;
             double initialNoise;
@@ -134,6 +139,12 @@ class Engine : public Part {
 
         // Anti-lag ([K] toggle): keep the turbochargers spooled off throttle.
         bool m_antiLag = false;
+
+        // Exhaust cutout ([O] toggle in the app): bypasses the mufflers -
+        // louder exhaust and a bit more flow.
+        void setExhaustCutout(bool cutout);
+        bool getExhaustCutout() const { return m_exhaustCutout; }
+
         ExhaustSystem *getExhaustSystem(int i) const { return &m_exhaustSystems[i]; }
         Intake *getIntake(int i) const { return &m_intakes[i]; }
         CombustionChamber *getChamber(int i) const { return &m_combustionChambers[i]; }
@@ -155,6 +166,7 @@ class Engine : public Part {
         int getGear() const { return m_gear; }
 
         bool isTwincharged() const { return m_twincharged; }
+        bool isCompoundTurbo() const { return m_compoundTurbo; }
 
         double getSimulationFrequency() const { return m_initialSimulationFrequency; }
         double getInitialHighFrequencyGain() const { return m_initialHighFrequencyGain; }
@@ -236,6 +248,8 @@ class Engine : public Part {
         int m_turbochargerCount;
         int m_gear = -1;
         bool m_twincharged = false;
+        bool m_compoundTurbo = false;
+        bool m_exhaustCutout = false;
 
         double m_throttleValue;
         double m_displacement;

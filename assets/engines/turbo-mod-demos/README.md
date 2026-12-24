@@ -16,6 +16,7 @@ spool-up / whine).
 | `07_twincharged_v6.mr` | Generic 60° V6 | Twincharged — belt blower + turbo in series, blower bypass valve, electronic boost control, flex clutch | `twincharged: twincharged(supercharger: ..., turbocharger: ...)` |
 | `08_vehicle_dynamics.mr` | Generic 60° V6 | Vehicle dynamics — driveline flex, brakes (+ Cosmospeed grip inputs, not simulated) | `vehicle(simulate_flex: true, stiffness: 40, ...)` |
 | `10_sequential_turbo_water_meth.mr` | 2JZ inline-6 | Sequential twin-turbo (primary + pre-spooled secondary, transition rpm), water-methanol injection, E85 fuel, external wastegate screamer, boost creep, exhaust backpressure, surge tuning | `sequential_turbo: sequential_turbo(...)`, `water_meth: water_meth(...)`, `fuel: e85_fuel()` |
+| `11_compound_turbo_v6.mr` | Generic 60° V6 | Compound turbos — low-pressure + high-pressure turbo in series (pressure ratios multiply), water-air intercooler, external wastegate | `compound_turbo: compound_turbo(...)`, `intercooler_water_air: true` |
 | `09_thermal_and_exhaust.mr` | Generic 60° V6 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
 
 Superchargers are belt-driven: no spool lag (boost follows rpm instantly).
@@ -111,6 +112,29 @@ loses less heat and makes more power; a higher coefficient loses more.
   below atmospheric and gas is drawn back in through the tailpipe, this sets
   how much of that is fresh air with oxygen (0 = inert gas only, 1 = air).
   Oxygen in the exhaust enables afterfire/burble behaviour.
+
+**v1.3.0 — compressor map, compound turbos, heat soak, auto-shift, cutout:**
+
+- **Compressor map (physics)**: `compressor_surge_flow`, `compressor_choke_flow`,
+  `ported_shroud` and the wheel size now limit the real boost: too much flow
+  for the wheel (= more than `compressor_choke_flow` of its rated flow, which
+  scales with `compressor_inducer`² and `max_shaft_speed`) chokes it (boost
+  capped, efficiency drops), and flow left of the surge line makes it surge
+  and dump the boost. A blow-off valve (`blow_off_valve` > 0) prevents the
+  lift-off surge.
+- **Compound turbos**: `compound_turbo: compound_turbo(low_pressure: …,
+  high_pressure: …)` on the engine — two turbos in series, pressure ratios
+  multiply (like twincharging with two turbos). Demo 11.
+- **Intercooler heat soak**: `intercooler_heat_soak` (0..1, default 0.35),
+  `intercooler_thermal_response` (soak time) and `intercooler_water_air`
+  (slower soak, slower recovery).
+- **Auto-shift**: `transmission(...)` inputs `auto_shift`, `upshift_rpm`,
+  `downshift_rpm` (0 = 96% redline / ~53% of that). `[P]` toggles it live.
+  Shift light: the tach frame turns orange at 94% of the redline, flashes
+  red at 98.5%.
+- **Exhaust cutout**: `[O]` in the app — louder (+80%), more direct exhaust
+  (less reverb) and more free-flowing at the outlet.
+- **Keybinds screen**: KEYBINDS button on the dash (or `[Tab]`).
 
 **v1.2.0 — sequential twin-turbo, water-meth, fuels, creep:**
 

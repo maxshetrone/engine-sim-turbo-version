@@ -17,6 +17,10 @@ Turbocharger::Turbocharger() {
     m_antiLagActive = false;
     m_creep = 0.0;
     m_turbinePressure = 0.0;
+    m_compressorFlow = 0.0;
+    m_efficiencyScale = 1.0;
+    m_intercoolerSoak = 0.0;
+    m_surging = false;
 }
 
 Turbocharger::~Turbocharger() {
@@ -37,6 +41,10 @@ void Turbocharger::initialize(const Parameters &params) {
     m_antiLagActive = false;
     m_creep = 0.0;
     m_turbinePressure = 0.0;
+    m_compressorFlow = 0.0;
+    m_efficiencyScale = 1.0;
+    m_intercoolerSoak = 0.0;
+    m_surging = false;
 }
 
 void Turbocharger::update(double dt, double engineRpm, double throttle, int gear) {
@@ -187,6 +195,82 @@ void Turbocharger::update(double dt, double engineRpm, double throttle, int gear
     }
     m_bypass = bypass;
 
+    // ---- Compressor map: corrected flow, choke and surge ------------------
+    // The compressor is a wheel of a given size: its flow capacity scales
+    // with the inducer area and the tip speed at max_shaft_speed. The engine's
+    // (corrected) air flow is expressed as a fraction of that capacity:
+    //   flow = corrected volume flow / rated flow
+    //  - flow above compressor_choke_flow: the wheel is choked - the map line
+    //    goes vertical, the boost target can no longer be held and the
+    //    efficiency (charge heat) drops.
+    //  - flow left of the surge line: too much pressure ratio for too little
+    //    flow (throttle snapped shut at boost, or a turbo far too big for the
+    //    engine): the compressor surges and the boost collapses.
+    // A ported shroud widens the map to the left (lower surge flow) and a
+    // blow-off valve vents the charge on lift-off, so a car with a BOV does
+    // not surge when the throttle closes.
+    double flowQ = 0.0;
+    double chokeScale = 1.0;
+    double efficiencyScale = 1.0;
+    bool surging = false;
+    const bool isTurbo = (m_parameters.superchargerType == 0);
+    if (m_parameters.enabled && isTurbo
+        && m_engineDisplacement > 0.0 && engineRpm > 1.0)
+    {
+        const double inducer = std::fmin(0.5,
+            std::fmax(0.005, m_parameters.compressorInducer * 1.0e-3));
+        const double tipSpeed = m_parameters.maxShaftSpeed * (0.5 * inducer);
+        const double inducerArea = 0.25 * constants::pi * inducer * inducer;
+        const double ratedFlow = 0.9 * inducerArea * tipSpeed;
+
+        const double chargePressure = getCompressorPressure();
+        const double pressureRatio = std::fmax(
+            1.0, chargePressure / m_parameters.ambientPressure);
+        const double chargeTemperature = getCompressorTemperature();
+        const double volumeFlow = m_engineDisplacement * (engineRpm / 120.0);
+        const double throttleFlow =
+            0.15 + 0.85 * std::fmin(1.0, std::fmax(0.0, throttle));
+
+        flowQ = volumeFlow * throttleFlow
+            * (chargePressure / m_parameters.ambientPressure)
+            * (m_parameters.ambientTemperature
+                / std::fmax(50.0, chargeTemperature))
+            / std::fmax(1.0e-6, ratedFlow);
+
+        const double choke = std::fmax(0.2, m_parameters.compressorChokeFlow);
+        if (flowQ > choke) {
+            chokeScale = std::fmax(0.25, choke / flowQ);
+            efficiencyScale *= 1.0
+                - 0.4 * std::fmin(1.0, (flowQ - choke) / choke);
+        }
+
+        const double shroud =
+            std::fmin(1.0, std::fmax(0.0, m_parameters.portedShroud));
+        const double surgeFlow =
+            std::fmax(0.01, m_parameters.compressorSurgeFlow)
+            * (1.0 - 0.5 * shroud);
+        const double surgeLine =
+            surgeFlow * (1.0 + 0.8 * (pressureRatio - 1.0));
+
+        const bool bovOpen =
+            (m_parameters.blowOffValve > 0.0 && throttle < 0.2);
+
+        // Some margin left of the surge line before the compressor actually
+        // breaks into surge, so the operating point can sit near it stably.
+        surging = (pressureRatio > 1.25 && m_spool > 0.2 && !bovOpen
+            && flowQ < 0.55 * surgeLine);
+        if (surging) {
+            efficiencyScale *= 0.85;
+        }
+    }
+    m_compressorFlow = flowQ;
+    m_efficiencyScale = efficiencyScale;
+    m_surging = surging;
+
+    if (chokeScale < 1.0) {
+        target *= chokeScale;
+    }
+
     // Electronic boost control: the solenoid holds the wastegate shut harder
     // while spooling, so boost builds faster than with the mechanical spring.
     if (m_parameters.boostController) {
@@ -209,6 +293,28 @@ void Turbocharger::update(double dt, double engineRpm, double throttle, int gear
 
         m_spool += (target - m_spool) * alpha;
         m_spool = std::min(1.0, std::max(0.0, m_spool));
+    }
+
+    if (m_surging) {
+        // Compressor surge: the boost breaks down - the spool is dumped in
+        // fast pulses until the pressure ratio falls back under the surge
+        // line (then the normal spool model takes over again).
+        m_spool += (0.0 - m_spool) * (dt / (0.06 + dt));
+    }
+
+    // ---- Intercooler heat soak -------------------------------------------
+    // The core heats up under sustained boost and loses up to
+    // intercoolerHeatSoak of its effectiveness, recovering off boost over
+    // the slower cool-down side. Water-air cores have much more thermal mass.
+    {
+        const double load = (m_parameters.enabled && m_parameters.maxBoost > 0.0)
+            ? std::fmin(1.0, std::fmax(0.0, m_boost / m_parameters.maxBoost))
+            : 0.0;
+        double tau = std::fmax(0.05, m_parameters.intercoolerThermalResponse);
+        if (m_parameters.intercoolerWaterAir) tau *= 2.5;
+        if (load < m_intercoolerSoak) tau *= 2.0;
+        m_intercoolerSoak += (load - m_intercoolerSoak) * (dt / (tau + dt));
+        m_intercoolerSoak = std::fmin(1.0, std::fmax(0.0, m_intercoolerSoak));
     }
 
     // ---- Sequential secondary gate ---------------------------------------
@@ -335,10 +441,18 @@ double Turbocharger::getCompressorTemperature() const {
     const double gamma = 0.2857;
     const double tIdeal = ambient * std::pow(pressureRatio, gamma);
 
-    const double eff = std::min(1.0, std::max(0.05, m_parameters.compressorEfficiency));
+    // Compressor map efficiency losses (choke / surge), then the intercooler:
+    // its effectiveness drops as the core heat soaks.
+    const double eff = std::min(1.0, std::max(0.05,
+        m_parameters.compressorEfficiency * m_efficiencyScale));
     const double tCompressed = ambient + (tIdeal - ambient) / eff;
 
-    const double ic = std::min(1.0, std::max(0.0, m_parameters.intercoolerEfficiency));
+    const double icBase =
+        std::min(1.0, std::max(0.0, m_parameters.intercoolerEfficiency));
+    const double icSoak =
+        std::min(1.0, std::max(0.0, m_parameters.intercoolerHeatSoak))
+        * std::min(1.0, std::max(0.0, m_intercoolerSoak));
+    const double ic = icBase * (1.0 - icSoak);
 
     return ambient + (tCompressed - ambient) * (1.0 - ic);
 }

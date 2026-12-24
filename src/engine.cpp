@@ -99,7 +99,9 @@ void Engine::initialize(const Parameters &params) {
     m_blockTemperature = params.blockTemperature;
     m_convolution = params.convolution;
     m_twincharged = params.twincharged;
+    m_compoundTurbo = params.compoundTurbo;
     m_gear = -1;
+    m_exhaustCutout = false;
 
     m_waterMethEnabled = params.waterMethEnabled;
     m_waterMethStartBoost = params.waterMethStartBoost;
@@ -404,10 +406,10 @@ void Engine::updateTurbochargers(double dt) {
 
     double chargePressure = ambientPressure;
     double chargeTemperature = ambientTemperature;
-    if (m_twincharged && anyEnabled) {
-        // Twincharging: the stages are compounded in series (belt-driven
-        // supercharger first, then the turbocharger), so the pressure and
-        // temperature ratios multiply instead of the boosts adding.
+    if ((m_twincharged || m_compoundTurbo) && anyEnabled) {
+        // Twincharging / compound turbos: the stages are compounded in
+        // series, so the pressure and temperature ratios multiply instead
+        // of the boosts adding.
         double pressure = ambientPressure;
         double temperature = ambientTemperature;
 
@@ -467,6 +469,13 @@ void Engine::updateTurbochargers(double dt) {
     for (int i = 0; i < m_intakeCount; ++i) {
         m_intakes[i].m_chargePressure = chargePressure;
         m_intakes[i].m_chargeTemperature = chargeTemperature;
+    }
+}
+
+void Engine::setExhaustCutout(bool cutout) {
+    m_exhaustCutout = cutout;
+    for (int i = 0; i < m_exhaustSystemCount; ++i) {
+        m_exhaustSystems[i].setCutout(cutout);
     }
 }
 

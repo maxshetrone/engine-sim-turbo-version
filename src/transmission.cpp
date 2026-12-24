@@ -38,6 +38,9 @@ void Transmission::initialize(const Parameters &params) {
     m_clutchStiffness = params.ClutchStiffness;
     m_clutchDamping = params.ClutchDamping;
     m_simulateFlex = params.SimulateFlex;
+    m_autoShift = params.AutoShift;
+    m_upshiftRpm = params.UpshiftRpm;
+    m_downshiftRpm = params.DownshiftRpm;
     m_gearRatios = new double[params.GearCount];
     memcpy(m_gearRatios, params.GearRatios, sizeof(double) * m_gearCount);
 }

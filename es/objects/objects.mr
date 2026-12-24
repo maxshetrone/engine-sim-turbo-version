@@ -35,6 +35,7 @@ public node throttle_channel => __engine_sim__throttle_channel { /* void */ }
 public node turbocharger_channel => __engine_sim__turbocharger_channel { /* void */ }
 public node twincharged_channel => __engine_sim__twincharged_channel { /* void */ }
 public node sequential_turbo_channel => __engine_sim__sequential_turbo_channel { /* void */ }
+public node compound_turbo_channel => __engine_sim__compound_turbo_channel { /* void */ }
 public node water_meth_channel => __engine_sim__water_meth_channel { /* void */ }
 
 private node turbulence_to_flame_speed_ratio_default {
@@ -150,6 +151,8 @@ public node turbocharger => __engine_sim__turbocharger {
     input external_wastegate [bool]: false;
     input surge_threshold [float]: 0.20;
     input surge_strength [float]: 1.0;
+    input intercooler_heat_soak [float]: 0.35;
+    input intercooler_water_air [bool]: false;
     alias output __out [turbocharger_channel];
 }
 
@@ -206,6 +209,16 @@ public node sequential_turbo => __engine_sim__sequential_turbo {
     alias output __out [sequential_turbo_channel];
 }
 
+// Compound turbos: two turbochargers in series (the low-pressure turbo feeds
+// the high-pressure turbo). The pressure and temperature ratios multiply,
+// like twincharging but with two exhaust-driven stages.
+public node compound_turbo => __engine_sim__compound_turbo {
+    input enabled [bool]: true;
+    input low_pressure: turbocharger(enabled: false);
+    input high_pressure: turbocharger(enabled: false);
+    alias output __out [compound_turbo_channel];
+}
+
 // Water-methanol injection: sprays above start_boost (full flow at
 // full_boost), cools the charge by up to `cooling` K and drains the tank.
 public node water_meth => __engine_sim__water_meth {
@@ -243,6 +256,7 @@ private node _engine => __engine_sim__engine {
     input supercharger [turbocharger_channel];
     input twincharged [twincharged_channel];
     input sequential_turbo [sequential_turbo_channel];
+    input compound_turbo [compound_turbo_channel];
     input water_meth [water_meth_channel];
 
     input simulation_frequency [float];
@@ -283,6 +297,8 @@ public node engine {
         twincharged(enabled: false);
     input sequential_turbo:
         sequential_turbo(enabled: false);
+    input compound_turbo:
+        compound_turbo(enabled: false);
     input water_meth:
         water_meth(enabled: false);
 
@@ -315,6 +331,7 @@ public node engine {
             supercharger: supercharger,
             twincharged: twincharged,
             sequential_turbo: sequential_turbo,
+            compound_turbo: compound_turbo,
             water_meth: water_meth,
 
             simulation_frequency: simulation_frequency,
@@ -834,5 +851,8 @@ public node transmission => __engine_sim__transmission {
     input clutch_stiffness [float]: 100 * units.lb_ft / units.deg;
     input clutch_damping [float]: 1.0;
     input simulate_flex [bool]: false;
+    input auto_shift [bool]: false;   // auto-shift mode on at load ([P] toggles it live)
+    input upshift_rpm [float]: 0.0;   // 0 = 96% of the redline
+    input downshift_rpm [float]: 0.0; // 0 = ~53% of the upshift rpm
     alias output __out [transmission_channel];
 }

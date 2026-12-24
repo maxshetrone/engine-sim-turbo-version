@@ -34,6 +34,9 @@ namespace es_script {
             addInput("clutch_stiffness", &m_parameters.ClutchStiffness);
             addInput("clutch_damping", &m_parameters.ClutchDamping);
             addInput("simulate_flex", &m_parameters.SimulateFlex);
+            addInput("auto_shift", &m_parameters.AutoShift);
+            addInput("upshift_rpm", &m_parameters.UpshiftRpm);
+            addInput("downshift_rpm", &m_parameters.DownshiftRpm);
 
             ObjectReferenceNode<TransmissionNode>::registerInputs();
         }

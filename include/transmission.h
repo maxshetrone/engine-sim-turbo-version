@@ -25,6 +25,14 @@ class Transmission {
                 units::torque(100.0, units::ft_lb) / units::deg;
             double ClutchDamping = 1.0;
             bool SimulateFlex = false;
+
+            // Auto-shift (sequential gearbox mode): the app shifts up/down
+            // automatically around these rpm (0 = use the defaults: upshift
+            // at 96% of the redline, downshift when the rpm falls below ~53%
+            // of that). Toggled live in the app with [P].
+            bool AutoShift = false;
+            double UpshiftRpm = 0.0;
+            double DownshiftRpm = 0.0;
         };
 
     public:
@@ -48,6 +56,17 @@ class Transmission {
         inline int getGear() const { return m_gear; }
         inline void setClutchPressure(double pressure) { m_clutchPressure = pressure; }
         inline double getClutchPressure() const { return m_clutchPressure; }
+
+        // Gear table (for the auto-shift logic in the app).
+        inline int getGearCount() const { return m_gearCount; }
+        inline double getGearRatio(int i) const {
+            return (i >= 0 && i < m_gearCount) ? m_gearRatios[i] : 0.0;
+        }
+
+        // Auto-shift settings (transmission(...) script inputs).
+        inline bool isAutoShift() const { return m_autoShift; }
+        inline double getUpshiftRpm() const { return m_upshiftRpm; }
+        inline double getDownshiftRpm() const { return m_downshiftRpm; }
 
         // Twist angle of the flexible clutch disc (radians, 0 when the rigid
         // clutch model is active).
@@ -75,6 +94,10 @@ class Transmission {
         double m_clutchStiffness;
         double m_clutchDamping;
         bool m_simulateFlex;
+
+        bool m_autoShift;
+        double m_upshiftRpm;
+        double m_downshiftRpm;
 };
 
 #endif /* ATG_ENGINE_SIM_TRANSMISSION_H */

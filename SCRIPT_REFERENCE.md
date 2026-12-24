@@ -152,13 +152,32 @@ Geometry (a simplified spool model — all neutral at the defaults):
 | `compressor_inducer`, `compressor_exducer` | `45`, `58` mm | compressor wheel: bigger = more inertia; inducer sets flow capacity |
 | `compressor_blade_count` | `12` | blade count (also the drawn wheel) |
 | `compressor_splitter_count` | `9` | splitter blades (map detail) |
-| `ported_shroud` | `0.20` | ported-shroud surge margin |
-| `compressor_surge_flow`, `compressor_choke_flow` | `0.16`, `1.08` | surge / choke flow limits |
-| `compressor_map_curvature` | `0.72` | compressor map shape |
+| `ported_shroud` | `0.20` | ported shroud widens the map to the left: surge flow is lowered by `0.5 × ported_shroud` |
+| `compressor_surge_flow`, `compressor_choke_flow` | `0.16`, `1.08` | the compressor map: surge line / choke flow, as fractions of the wheel's rated flow (see "Compressor map" below) |
+| `compressor_map_curvature` | `0.72` | compressor map shape (reserved, visual only) |
 | `charge_volume` | `6.0 * units.L` | charge pipe volume |
 | `charge_pressure_response` | `0.085 * units.sec` | charge pipe pressure time constant |
 | `charge_duct_inertia`, `charge_duct_damping` | `0.14`, `0.28` | charge air dynamics |
-| `intercooler_thermal_response` | `4.5 * units.sec` | intercooler heat soak time |
+| `intercooler_thermal_response` | `4.5 * units.sec` | intercooler heat-soak time constant (heat-up; cooling down is 2× slower) |
+| `intercooler_heat_soak` | `0.35` | how much of the intercooler efficiency is lost at full heat soak (0 = no soak, 1 = IC useless when soaked) |
+| `intercooler_water_air` | `false` | water-air core: much more thermal mass — soaks and recovers ~2.5× slower |
+
+**Compressor map (physics, new in v1.3.0):** the compressor is treated as a
+wheel with a rated flow that scales with `compressor_inducer`² and the tip
+speed at `max_shaft_speed`. The engine's corrected air flow divided by that
+rated flow is the map's x-axis:
+
+- flow **above `compressor_choke_flow`** — the wheel is choked: the boost
+  target is scaled down (`choke / flow`) and the compressor efficiency drops
+  (hotter charge). A small wheel on a big engine loses top-end boost.
+- flow **left of the surge line** (`compressor_surge_flow`, raised by the
+  pressure ratio, lowered by `ported_shroud`) while making real boost
+  (PR > 1.25, spool > 0.2) — the compressor surges: the spool is dumped and
+  the boost collapses in pulses (throttle snapped shut at boost, or a turbo
+  too big for the engine). Fitting a blow-off valve (`blow_off_valve` > 0)
+  vents the charge on lift-off and prevents the surge.
+- the audio's `surge_threshold` / `surge_strength` stay as separate sound
+  tuning for the "stutututu" flutter.
 
 
 Wastegate / blow-off / electronic boost control:
@@ -282,6 +301,32 @@ sequential_turbo: sequential_turbo(
 ),
 ```
 
+## `compound_turbo(...)` — two turbos in series (new in v1.3.0)
+
+A low-pressure turbo feeds a high-pressure turbo (like twincharging, but both
+stages are exhaust-driven). The two stages are compounded: their pressure and
+temperature ratios multiply instead of the boosts adding — e.g. a 0.45 bar
+stage feeding a 0.50 bar stage makes ~1.1 bar at the manifold, not 0.95.
+
+| Input | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | on/off |
+| `low_pressure` | `turbocharger(enabled: false)` | the first stage (sees ambient air) |
+| `high_pressure` | `turbocharger(enabled: false)` | the second stage (feeds the engine) |
+
+Each stage is a normal `turbocharger(...)` (its own boost curve, wastegate,
+intercooler, audio, …). See `assets/engines/turbo-mod-demos/11_compound_turbo_v6.mr`.
+
+```
+compound_turbo: compound_turbo(
+    low_pressure: turbocharger(enabled: true, max_boost: 0.45 * units.bar,
+        spool_start_rpm: 1200 * units.rpm, spool_full_rpm: 3600 * units.rpm),
+    high_pressure: turbocharger(enabled: true, max_boost: 0.50 * units.bar,
+        spool_start_rpm: 1800 * units.rpm, spool_full_rpm: 5200 * units.rpm,
+        intercooler_water_air: true)
+),
+```
+
 ## `water_meth(...)` — water-methanol injection (new in v1.2.0)
 
 Sprays a water/methanol mix into the charge pipe above a boost threshold.
@@ -370,6 +415,9 @@ heads take `intake:` references (see the demo engines).
 | `clutch_stiffness` | `100 * units.lb_ft / units.deg` | clutch spring rate |
 | `clutch_damping` | `1.0` | clutch damping |
 | `simulate_flex` | `false` | simulate clutch flex at all |
+| `auto_shift` | `false` | auto-shift (sequential gearbox mode) on at load — `[P]` toggles it live (new in v1.3.0) |
+| `upshift_rpm` | `0.0` | auto-shift upshift rpm (`0` = 96% of the redline) |
+| `downshift_rpm` | `0.0` | auto-shift downshift rpm (`0` = ~53% of the upshift rpm; a downshift is skipped if the lower gear would over-rev past 98% of the redline) |
 
 ## `vehicle(...)` (driving simulator vehicle model)
 
@@ -500,13 +548,26 @@ flow, fuel flame-speed curves.
 | `[H]` | dyno hold on/off; `[G]` + mouse wheel sets the hold speed |
 | `[K]` | anti-lag (holds turbo spool off throttle) |
 | `[L]` | 2-step launch limiter on/off |
-| `[Page Up]` / `[Page Down]` | 2-step rpm +/− 100 rpm (`[Shift]` = ±500) — **new in v1.2.0** |
+| `[Page Up]` / `[Page Down]` | 2-step rpm +/− 100 rpm (`[Shift]` = ±500) — new in v1.2.0 |
+| `[P]` | auto-shift (sequential gearbox mode) on/off — **new in v1.3.0** |
+| `[O]` | exhaust cutout open/closed — **new in v1.3.0** |
 | `[Up]` / `[Down]` | shift up / down |
 | `[T]` / `[U]`, `[Shift]`, `[Y]` | clutch disengage / engage, clutch pressed, hold `[Y]` to freeze the clutch position |
 | `[.]` (hold) | brakes |
 | `[Z]` `[X]` `[C]` `[V]` `[B]` `[N]` | volume, convolution, high-frequency gain, low-frequency noise, high-frequency noise, simulation frequency (hold `[Space]` + wheel for fine steps) |
-| `[M]` `[,]` | render layer cycle |
-| `[F1]`–`[F3]`, `[Tab]`, `[F]`, `[Insert]`, `[Escape]` | app panels / display options / menu |
+| `[M]` `[,]` | render layer next / previous |
+| `[1]`–`[5]` (hold) | slow motion 1/10 … 1/1000 speed |
+| `[F1]` / `[F2]`, `[F3]` | rotate the engine view, reset its angle |
+| `[Tab]` | cycle screens: dash → engine view → engine + tach → **keybinds** → dash |
+| `[F]`, `[Insert]`, `[Escape]` | fullscreen, start/stop video recording, quit |
+
+**Keybinds screen (new in v1.3.0):** the **KEYBINDS** button next to
+LOAD ENGINE on the dash (also reachable with `[Tab]`) opens a full page that
+lists every key and what it does. Click anywhere on the page or press `[Tab]`
+to go back.
+
+**Shift light (new in v1.3.0):** the tachometer frame turns orange from 94%
+of the redline and flashes red from 98.5%.
 
 ## Full example — sequential twin-turbo + water-meth + E85
 
@@ -560,6 +621,22 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.3.0
+
+- **Compressor map physics** — `compressor_surge_flow`, `compressor_choke_flow`,
+  `ported_shroud` and the wheel size now limit real boost (choke caps the
+  target and costs efficiency; left of the surge line the compressor surges
+  and dumps the boost; a blow-off valve prevents the lift-off surge).
+- **Compound turbos** — `compound_turbo(low_pressure: …, high_pressure: …)`:
+  two turbos in series, pressure ratios multiply (demo 11).
+- **Intercooler heat soak** — `intercooler_heat_soak`, `intercooler_water_air`;
+  `intercooler_thermal_response` is now the soak time constant.
+- **Auto-shift + shift light** — `transmission(...)`: `auto_shift`,
+  `upshift_rpm`, `downshift_rpm`; `[P]` toggles live; tach frame warns near
+  the redline.
+- **Exhaust cutout** — `[O]`: louder, more direct, freer-flowing exhaust.
+- **Keybinds screen** — KEYBINDS button on the dash / `[Tab]`.
 
 ## What's new in v1.2.0
 

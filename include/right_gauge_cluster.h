@@ -40,6 +40,7 @@ class RightGaugeCluster : public UiElement {
 
         void renderTachSpeedCluster(const Bounds &bounds);
         void renderFuelAirCluster(const Bounds &bounds);
+        void renderShiftLight(const Bounds &tach);
 
         LabeledGauge *m_tachometer;
         LabeledGauge *m_speedometer;
@@ -54,6 +55,9 @@ class RightGaugeCluster : public UiElement {
         std::string m_speedUnits;
         std::string m_pressureUnits;
         bool m_isAbsolute;
+
+        // Time accumulator for the shift light flash.
+        double m_shiftFlash;
 };
 
 #endif /* ATG_ENGINE_SIM_GAUGE_CLUSTER_H */

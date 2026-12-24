@@ -23,6 +23,8 @@
 #include "application_settings.h"
 #include "transmission.h"
 #include "load_engine_button.h"
+#include "keybinds_button.h"
+#include "keybinds_panel.h"
 
 #include "delta.h"
 #include "dtv.h"
@@ -48,6 +50,10 @@ class EngineSimApplication {
         void requestEngineLoadDialog();
         void openEngineLoadDialog();
         void loadEngine(Engine *engine, Vehicle *vehicle, Transmission *transmission);
+
+        // Keybinds screen: m_screen == 3, opened by the KEYBINDS button.
+        void openKeybindsScreen() { m_screen = 3; }
+        void closeKeybindsScreen() { m_screen = 0; }
         void updateDiscordStatus();
         void drawGenerated(
                 const GeometryGenerator::GeometryIndices &indices,
@@ -188,7 +194,21 @@ class EngineSimApplication {
         MixerCluster *m_mixerCluster;
         InfoCluster *m_infoCluster;
         LoadEngineButton *m_loadEngineButton;
+        KeybindsButton *m_keybindsButton;
+        KeybindsPanel *m_keybindsPanel;
         SimulationObject::ViewParameters m_viewParameters;
+
+        // Auto-shift (sequential gearbox mode): toggled with [P]; the
+        // transmission script inputs set the starting state / thresholds.
+        bool m_autoShift;
+
+        // Exhaust cutout ([O]): open = louder and a bit more free-flowing.
+        bool m_exhaustCutout;
+
+        // User convolution amount (the script's `convolution`, adjusted with
+        // [X]). The effective amount is scaled down while the cutout is open.
+        double m_convolutionUser;
+        void applyConvolution();
 
         std::string m_currentScriptPath;
         bool m_engineDialogRequested;

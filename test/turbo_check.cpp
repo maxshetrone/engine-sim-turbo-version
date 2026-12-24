@@ -199,6 +199,13 @@ int main() {
             sweepRpm, avgTorque,
             avgTorque * units::rpm(sweepRpm) / 745.7,
             boostSum / 100000.0);
+        for (int i = 0; i < turboCount; ++i) {
+            Turbocharger *t = engine->getTurbocharger(i);
+            if (t == nullptr || !t->isEnabled()) continue;
+            printf("   turbo[%d]: flow %.2f  effScale %.2f  surging %d  soak %.2f\n",
+                i, t->getCompressorFlow(), t->getCompressorEfficiencyScale(),
+                t->isSurging() ? 1 : 0, t->getIntercoolerSoak());
+        }
     }
 
     sim->m_dyno.m_enabled = false;

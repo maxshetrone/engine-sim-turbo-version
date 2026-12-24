@@ -40,7 +40,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.2.0";
+std::string EngineSimApplication::s_buildVersion = "1.3.0";
 
 EngineSimApplication::EngineSimApplication() {
     m_assetPath = "";
@@ -84,6 +84,11 @@ EngineSimApplication::EngineSimApplication() {
     m_mixerCluster = nullptr;
     m_infoCluster = nullptr;
     m_loadEngineButton = nullptr;
+    m_keybindsButton = nullptr;
+    m_keybindsPanel = nullptr;
+    m_autoShift = false;
+    m_exhaustCutout = false;
+    m_convolutionUser = 1.0;
     m_engineDialogRequested = false;
     m_currentScriptPath = "../assets/main.mr";
     m_iceEngine = nullptr;
@@ -418,8 +423,10 @@ void EngineSimApplication::run() {
         }
 
         if (m_engine.ProcessKeyDown(ysKey::Code::Tab)) {
+            // Screens: 0 = dash, 1 = engine view, 2 = engine + tach,
+            // 3 = keybinds (also opened by the KEYBINDS button).
             m_screen++;
-            if (m_screen > 2) m_screen = 0;
+            if (m_screen > 3) m_screen = 0;
         }
 
         if (m_engine.ProcessKeyDown(ysKey::Code::F)) {
@@ -547,6 +554,15 @@ void EngineSimApplication::loadEngine(
     audioParams.dF_F_mix = static_cast<float>(engine->getInitialHighFrequencyGain());
     m_simulator->synthesizer().setAudioParameters(audioParams);
 
+    // Per-engine app state: convolution amount (the script's `convolution`,
+    // scaled down while the exhaust cutout is open), auto-shift starting
+    // state (transmission's `auto_shift`), cutout closed.
+    m_convolutionUser = engine->getConvolution();
+    m_autoShift = transmission->isAutoShift();
+    m_exhaustCutout = false;
+    engine->setExhaustCutout(false);
+    applyConvolution();
+
     for (int i = 0; i < engine->getExhaustSystemCount(); ++i) {
         ImpulseResponse *response = engine->getExhaustSystem(i)->getImpulseResponse();
 
@@ -570,6 +586,20 @@ void EngineSimApplication::loadEngine(
 
     // A new engine is running: update the Discord rich presence.
     updateDiscordStatus();
+}
+
+void EngineSimApplication::applyConvolution() {
+    if (m_simulator == nullptr) return;
+
+    // The exhaust cutout bypasses the muffler: while it is open the exhaust
+    // is more direct (less reverb), on top of being louder and freer flowing.
+    const double cutoutScale = m_exhaustCutout ? 0.45 : 1.0;
+
+    Synthesizer::AudioParameters audioParams =
+        m_simulator->synthesizer().getAudioParameters();
+    audioParams.convolution = static_cast<float>(
+        clamp(m_convolutionUser * cutoutScale, 0.0, 4.0));
+    m_simulator->synthesizer().setAudioParameters(audioParams);
 }
 
 void EngineSimApplication::drawGenerated(
@@ -1076,13 +1106,11 @@ void EngineSimApplication::processEngineInput() {
             ? 0.001
             : 0.01;
 
-        Synthesizer::AudioParameters audioParams = m_simulator->synthesizer().getAudioParameters();
-        audioParams.convolution = clamp(audioParams.convolution + mouseWheelDelta * rate * dt);
-
-        m_simulator->synthesizer().setAudioParameters(audioParams);
+        m_convolutionUser = clamp(m_convolutionUser + mouseWheelDelta * rate * dt);
+        applyConvolution();
         fineControlInUse = true;
 
-        m_infoCluster->setLogMessage("[X] - Set convolution level to " + std::to_string(audioParams.convolution));
+        m_infoCluster->setLogMessage("[X] - Set convolution level to " + std::to_string(m_convolutionUser));
     }
     else if (m_engine.IsKeyDown(ysKey::Code::C)) {
         const double rate = fineControlMode
@@ -1255,6 +1283,25 @@ void EngineSimApplication::processEngineInput() {
         }
     }
 
+    // [O] exhaust cutout: bypasses the mufflers - louder, more direct and a
+    // bit more free-flowing exhaust.
+    if (m_engine.ProcessKeyDown(ysKey::Code::O)) {
+        if (m_iceEngine != nullptr) {
+            m_exhaustCutout = !m_exhaustCutout;
+            m_iceEngine->setExhaustCutout(m_exhaustCutout);
+            applyConvolution();
+            m_infoCluster->setLogMessage(m_exhaustCutout
+                ? "EXHAUST CUTOUT OPEN" : "EXHAUST CUTOUT CLOSED");
+        }
+    }
+
+    // [P] auto-shift (sequential gearbox mode) on / off.
+    if (m_engine.ProcessKeyDown(ysKey::Code::P)) {
+        m_autoShift = !m_autoShift;
+        m_infoCluster->setLogMessage(m_autoShift
+            ? "AUTO-SHIFT ENABLED" : "AUTO-SHIFT DISABLED");
+    }
+
     if (m_simulator->m_dyno.m_enabled) {
         updateDynoRun(dt);
 
@@ -1324,6 +1371,50 @@ void EngineSimApplication::processEngineInput() {
         }
         else {
             m_infoCluster->setLogMessage("SHIFTED TO NEUTRAL");
+        }
+    }
+
+    // Auto-shift (sequential gearbox mode, [P]): shift up near the top of the
+    // rev range and down again when the rpm falls, without over-revving the
+    // engine on the downshift. The thresholds come from the transmission
+    // script inputs (upshift_rpm / downshift_rpm; 0 = derived from redline).
+    if (m_autoShift
+        && m_simulator != nullptr
+        && m_simulator->getTransmission() != nullptr
+        && m_simulator->getEngine() != nullptr)
+    {
+        Transmission *transmission = m_simulator->getTransmission();
+        Engine *engine = m_simulator->getEngine();
+        const int gear = transmission->getGear();
+        const int gearCount = transmission->getGearCount();
+        const double rpm = units::toRpm(std::abs(engine->getRpm()));
+        const double redline = units::toRpm(engine->getRedline());
+
+        const double upRpm = (transmission->getUpshiftRpm() > 0.0)
+            ? units::toRpm(transmission->getUpshiftRpm())
+            : redline * 0.96;
+        const double downRpm = (transmission->getDownshiftRpm() > 0.0)
+            ? units::toRpm(transmission->getDownshiftRpm())
+            : upRpm * 0.55;
+
+        if (gear >= 0 && gear + 1 < gearCount && rpm >= upRpm) {
+            transmission->changeGear(gear + 1);
+            m_infoCluster->setLogMessage(
+                "AUTO UPSHIFT TO " + std::to_string(gear + 2));
+        }
+        else if (gear > 0 && rpm < downRpm) {
+            const double currentRatio = transmission->getGearRatio(gear);
+            const double lowerRatio = transmission->getGearRatio(gear - 1);
+            const double afterShiftRpm = (currentRatio > 0.0)
+                ? rpm * lowerRatio / currentRatio
+                : 0.0;
+
+            // Only downshift if the lower gear will not over-rev the engine.
+            if (afterShiftRpm < redline * 0.98) {
+                transmission->changeGear(gear - 1);
+                m_infoCluster->setLogMessage(
+                    "AUTO DOWNSHIFT TO " + std::to_string(gear));
+            }
         }
     }
 
@@ -1414,8 +1505,13 @@ void EngineSimApplication::renderScene() {
         // below the large "ENGINE SIMULATOR" title text
         const Bounds buttonArea =
             titleBounds.verticalSplit(0.0f, 0.55f).horizontalSplit(0.62f, 1.0f);
-        m_loadEngineButton->m_bounds = buttonArea.inset(5.0f);
+        m_loadEngineButton->m_bounds =
+            buttonArea.horizontalSplit(0.0f, 0.48f).inset(5.0f);
         m_loadEngineButton->setActive(true);
+        m_keybindsButton->m_bounds =
+            buttonArea.horizontalSplit(0.52f, 1.0f).inset(5.0f);
+        m_keybindsButton->setActive(true);
+        m_keybindsPanel->setActive(false);
 
         m_engineView->setVisible(true);
         m_rightGaugeCluster->setVisible(true);
@@ -1442,6 +1538,8 @@ void EngineSimApplication::renderScene() {
         m_mixerCluster->setVisible(false);
         m_infoCluster->setVisible(false);
         m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_keybindsPanel->setActive(false);
     }
     else if (m_screen == 2) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
@@ -1463,6 +1561,29 @@ void EngineSimApplication::renderScene() {
         m_mixerCluster->setVisible(false);
         m_infoCluster->setVisible(false);
         m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+    }
+    else if (m_screen == 3) {
+        // Keybinds screen: one page listing every key binding.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+
+        m_keybindsPanel->m_bounds = windowBounds;
+        m_keybindsPanel->activate();
+        m_keybindsPanel->setActive(true);
     }
 
     const float cameraAspectRatio =
@@ -1516,6 +1637,8 @@ void EngineSimApplication::refreshUserInterface() {
     m_mixerCluster = m_uiManager.getRoot()->addElement<MixerCluster>();
     m_infoCluster = m_uiManager.getRoot()->addElement<InfoCluster>();
     m_loadEngineButton = m_uiManager.getRoot()->addElement<LoadEngineButton>();
+    m_keybindsButton = m_uiManager.getRoot()->addElement<KeybindsButton>();
+    m_keybindsPanel = m_uiManager.getRoot()->addElement<KeybindsPanel>();
 
     m_infoCluster->setEngine(m_iceEngine);
     m_rightGaugeCluster->m_simulator = m_simulator;

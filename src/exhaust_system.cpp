@@ -14,6 +14,7 @@ ExhaustSystem::ExhaustSystem() {
     m_backflowAtmosphericMixing = 0;
     m_flow = 0;
     m_index = -1;
+    m_cutout = false;
     m_impulseResponse = nullptr;
 }
 
@@ -79,7 +80,8 @@ void ExhaustSystem::process(double dt) {
     flowParams.dt = dt;
     flowParams.system_0 = &m_atmosphere;
     flowParams.system_1 = &m_system;
-    flowParams.k_flow = m_outletFlowRate;
+    // The cutout bypasses the muffler: the outlet flows more freely.
+    flowParams.k_flow = m_outletFlowRate * (m_cutout ? 1.6 : 1.0);
 
     m_flow = m_system.flow(flowParams);
 

@@ -38,7 +38,15 @@ class ExhaustSystem : public Part {
         inline int getIndex() const { return m_index; }
         inline double getLength() const { return m_length; }
         inline double getFlow() const { return m_flow; }
-        inline double getAudioVolume() const { return m_audioVolume; }
+
+        // Exhaust cutout ([O] in the app): bypasses the muffler - the exhaust
+        // gets much louder and flows a bit more freely.
+        inline void setCutout(bool cutout) { m_cutout = cutout; }
+        inline bool getCutout() const { return m_cutout; }
+
+        inline double getAudioVolume() const {
+            return m_audioVolume * (m_cutout ? 1.8 : 1.0);
+        }
         inline double getPrimaryFlowRate() const { return m_primaryFlowRate; }
         inline double getCollectorCrossSectionArea() const { return m_collectorCrossSectionArea; }
         inline double getPrimaryTubeLength() const { return m_primaryTubeLength; }
@@ -63,6 +71,7 @@ class ExhaustSystem : public Part {
         double m_velocityDecay;
         double m_backflowAtmosphericMixing;
         int m_index;
+        bool m_cutout = false;
 
         double m_flow;
 };

@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.2.0** — the version string lives in
+**Current release: v1.3.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -68,6 +68,28 @@ repository).
 - **Turbine/compressor extras** — `external_wastegate` (screamer pipe: loud,
   sharp wastegate sound, halves creep), `surge_threshold` + `surge_strength`
   for the compressor surge/flutter behaviour.
+- **Compressor map physics** — the compressor is a wheel with a flow capacity
+  (inducer size × tip speed): `compressor_choke_flow` caps boost and cuts
+  efficiency when the engine demands more air than the wheel can flow, and
+  flow left of the surge line (`compressor_surge_flow`, raised by pressure
+  ratio, widened by `ported_shroud`) makes the compressor surge and dump the
+  boost (throttle snapped shut at boost with no BOV, or a turbo too big for
+  the engine). A blow-off valve prevents the lift-off surge.
+- **Compound turbos** — `compound_turbo(...)` node: a low-pressure and a
+  high-pressure turbo in series (pressure ratios multiply), like twincharging
+  with two exhaust-driven stages.
+- **Intercooler heat soak** — the intercooler core heats up under sustained
+  boost: `intercooler_heat_soak` (0.35 = up to 35% of its efficiency is lost
+  when soaked), `intercooler_thermal_response` (soak time), and
+  `intercooler_water_air` (water-air cores soak and recover ~2.5x slower).
+- **Auto-shift + shift light** — sequential gearbox mode: `transmission(...)`
+  inputs `auto_shift`, `upshift_rpm`, `downshift_rpm`; `[P]` toggles it live.
+  The tach frame lights orange from 94% of the redline and flashes red at
+  98.5% (the shift light).
+- **Exhaust cutout** — `[O]` opens the cutout: the exhaust gets ~1.8x louder,
+  more direct (less reverb) and flows ~1.6x more freely at the outlet.
+- **Keybinds screen** — a KEYBINDS button on the dash (also `[Tab]`) opens a
+  full page listing every key and what it does.
 - **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
   rpm live in the app (100 rpm steps, hold `[Shift]` for 500).
 - **Electronic boost control (EBC)** — `boost_controller`, gain, response
@@ -92,9 +114,10 @@ repository).
   reaches the redline a report is written next to the engine script as
   `<engine>_dyno.txt`: peak torque, peak power, peak boost, max rpm and a
   table of the sweep every 500 rpm.
-- **Demo engines** — `assets/engines/turbo-mod-demos/` (01–10) plus showcase
+- **Demo engines** — `assets/engines/turbo-mod-demos/` (01–11) plus showcase
   engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R). Demo 10 shows the
-  sequential twin-turbo + water-meth + E85 setup.
+  sequential twin-turbo + water-meth + E85 setup, demo 11 the compound
+  two-stage turbo setup.
 - **Script reference** — [`SCRIPT_REFERENCE.md`](SCRIPT_REFERENCE.md) documents
   every script node / input of this version: default, what it is and what it
   does to the engine.
@@ -178,7 +201,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.2.0.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.3.0.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source).
 

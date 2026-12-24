@@ -24,4 +24,5 @@ DEFINE_CHANNEL(ThrottleChannel);
 DEFINE_CHANNEL(TurbochargerChannel);
 DEFINE_CHANNEL(TwinchargedChannel);
 DEFINE_CHANNEL(SequentialTurboChannel);
+DEFINE_CHANNEL(CompoundTurboChannel);
 DEFINE_CHANNEL(WaterMethChannel);

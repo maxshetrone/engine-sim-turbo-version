@@ -137,6 +137,8 @@ namespace es_script {
             addInput("external_wastegate", &m_parameters.externalWastegate);
             addInput("surge_threshold", &m_parameters.surgeThreshold);
             addInput("surge_strength", &m_parameters.surgeStrength);
+            addInput("intercooler_heat_soak", &m_parameters.intercoolerHeatSoak);
+            addInput("intercooler_water_air", &m_parameters.intercoolerWaterAir);
 
             ObjectReferenceNode<TurbochargerNode>::registerInputs();
         }
