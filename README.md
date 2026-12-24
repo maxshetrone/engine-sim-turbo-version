@@ -125,16 +125,21 @@ Binaries and DLLs are not committed to this repository. To run the game:
    the ones in `bin`.
 3. Run `bin/engine-sim-app.exe`.
 
-## Optional sound packs (not included)
+## Sound sample packs
 
-The pops & two-step sound layers use user-supplied `.wav` sample folders:
+The pops & two-step sound layers use the `.wav` clip folders:
 
-- `assets/sound-library/turbo/backfire-sounds/`
-- `assets/sound-library/turbo/2-step/`
+- `assets/sound-library/turbo/backfire-sounds/` — backfire / pops clips
+- `assets/sound-library/turbo/2-step/` — 2-step / launch-control clips
 
-These clip collections came from third-party sound packs and are **not
-redistributed here**. The simulator runs fine without them (those layers are
-just silent). Drop your own WAV files in the folders above to enable them.
+**Credit:** these clip collections come from third-party sound packs — the
+`backfire-sounds/` folder (including `unused/`) is the *Backfire & Launch
+Control Sound Mod By Liamoxo* for Assetto Corsa, and the 2-step clips are its
+generic 2-step / launch sounds. They belong to their respective authors and
+are included here, with credit, so the game has sounds out of the box. **If
+you are an author and would like them removed, open an issue and I will take
+them down right away.** You can also drop your own WAV files into these
+folders — the game randomises whatever it finds there.
 
 ## License & third-party credits
 
@@ -145,7 +150,9 @@ just silent). Drop your own WAV files in the folders above to enable them.
 - Dependencies (fetched by `tools/setup-dependencies.ps1`, not included):
   delta-studio, simple-2d-constraint-solver, piranha, csv-io,
   direct-to-video — all by AngeTheGreat, with their own licenses.
-- Sound sample packs (not included): belong to their respective authors.
+- Sound sample packs: backfire & 2-step clips belong to their respective
+  authors (see "Sound sample packs" above; included with credit — removal on
+  request).
 
 ## Takedown
 

@@ -1,0 +1,23 @@
+{
+  "binding": {
+    "button": 7, 
+    "device": "74f65080-70bf-11f1-8002-444553540000", 
+    "kind": "joystick", 
+    "name": "Thrustmaster Advanced Mode Racer"
+  }, 
+  "car_sound": "", 
+  "category": 0, 
+  "decay": 3.0, 
+  "enabled": true, 
+  "flames": true, 
+  "generic_sound": "", 
+  "input": 0, 
+  "interior": 100, 
+  "reflection_delay": 80, 
+  "reverb": true, 
+  "rpm": 4000, 
+  "strength": 100, 
+  "tunnel": true, 
+  "tunnel_intensity": 113, 
+  "volume": 100
+}

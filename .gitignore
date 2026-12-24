@@ -19,9 +19,6 @@ bin/
 # dependency checkouts (fetched with tools/setup-dependencies.ps1)
 dependencies/submodules/
 
-# third-party sound sample packs (not redistributed)
-assets/sound-library/turbo/backfire-sounds/
-assets/sound-library/turbo/2-step/
 
 # runtime temp files written by the game
 assets/_loaded_engine.mr
