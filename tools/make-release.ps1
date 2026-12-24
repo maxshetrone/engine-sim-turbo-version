@@ -38,6 +38,21 @@ $releaseDir = Join-Path $root "release"
 $stage = Join-Path $releaseDir $name
 $zipPath = Join-Path $releaseDir "$name.zip"
 
+# Older release zips: keep them in release\old_versions\, so the release\
+# folder only ever holds the zip that was just built. Any ES2D-Turbo-*.zip in
+# release\ that is not the zip being built now is moved there first.
+$oldVersionsDir = Join-Path $releaseDir "old_versions"
+$newZipName = "$name.zip"
+Get-ChildItem -Path $releaseDir -Filter "ES2D-Turbo-*.zip" -File -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -ne $newZipName } |
+    ForEach-Object {
+        if (-not (Test-Path $oldVersionsDir)) {
+            New-Item -ItemType Directory -Path $oldVersionsDir -Force | Out-Null
+        }
+        Move-Item -Path $_.FullName -Destination (Join-Path $oldVersionsDir $_.Name) -Force
+        Write-Host "Archived old release zip: $($_.Name) -> release\old_versions\"
+    }
+
 $binExe = Join-Path $root "bin\engine-sim-app.exe"
 $buildExe = Join-Path $root "build\Release\engine-sim-app.exe"
 
@@ -83,9 +98,11 @@ if ($LASTEXITCODE -ge 8) { throw "robocopy assets failed" }
 robocopy (Join-Path $root "es") (Join-Path $stage "es") /E | Out-Null
 if ($LASTEXITCODE -ge 8) { throw "robocopy es failed" }
 
-# Docs at the zip root (MIT license notice + instructions).
+# Docs at the zip root (MIT license notice + instructions + script docs).
 Copy-Item (Join-Path $root "README.md") $stage
 Copy-Item (Join-Path $root "LICENSE") $stage
+Copy-Item (Join-Path $root "CHANGELOG.md") $stage
+Copy-Item (Join-Path $root "SCRIPT_REFERENCE.md") $stage
 
 Compress-Archive -Path $stage -DestinationPath $zipPath -CompressionLevel Optimal
 

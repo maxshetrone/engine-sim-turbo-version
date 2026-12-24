@@ -131,6 +131,7 @@ repository).
 | `assets/engines/turbo-mod-demos/` | Demo engines for the new features |
 | `assets/engines/boxer/`, `assets/engines/kawasaki/` | Showcase engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R) |
 | `SCRIPT_REFERENCE.md` | Every script value of this version, with descriptions |
+| `CHANGELOG.md` | Release notes for every version |
 | `patches/` | Diffs against the original 0.1.12a source, including the piranha build fix |
 | `tools/` | Helper scripts to fetch dependencies and build |
 | `README-upstream.md` | The original Engine Simulator README |
@@ -193,7 +194,7 @@ Binaries and DLLs are not committed to this repository. To run the game:
   `dependencies/submodules/delta-studio/engines/basic/`;
 - `assets/` — engines, themes, sound library (minus `backfire-sounds/unused/`);
 - `es/` — the `.mr` scripting definitions;
-- `README.md` and `LICENSE` at the root.
+- `README.md`, `LICENSE`, `CHANGELOG.md` and `SCRIPT_REFERENCE.md` at the root.
 
 Source code, `build/` and `dependencies/` are left out, which keeps the zip
 around 55 MB instead of ~170 MB. **The `delta/` folder and `bin/delta.conf`
@@ -203,7 +204,10 @@ startup.
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
 (`ES2D-Turbo-v1.3.0.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
-the source).
+the source). When a new zip is built, older `ES2D-Turbo-*.zip` files in
+`release/` are moved into `release/old_versions/` automatically, so
+`release/` always holds just the latest zip. Release history is in
+[`CHANGELOG.md`](CHANGELOG.md).
 
 ## Sound sample packs
 

@@ -1,0 +1,104 @@
+# Changelog
+
+All notable changes to the **ES2D Turbo Version** of Engine Simulator are
+listed here, newest first. The fork is based on Engine Simulator v0.1.12a by
+AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
+
+The full script reference for the current version is in
+[SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
+
+## v1.3.0 — 2026-12-24
+
+### Added
+- **Compressor map physics** — the compressor is treated as a wheel with a
+  rated flow (inducer area × tip speed at `max_shaft_speed`): engine flow
+  above `compressor_choke_flow` chokes it (boost target capped, efficiency
+  drops) and flow left of the surge line (`compressor_surge_flow`, raised by
+  pressure ratio, lowered by `ported_shroud`) makes it surge and dump the
+  boost. A blow-off valve (`blow_off_valve` > 0) prevents the lift-off surge.
+- **Compound turbos** — `compound_turbo(low_pressure: …, high_pressure: …)`
+  engine input: two turbos in series, pressure and temperature ratios
+  multiply (like twincharging with two exhaust-driven stages).
+- **Intercooler heat soak** — `intercooler_heat_soak` (how much intercooler
+  efficiency is lost when heat-soaked), `intercooler_water_air` (water-air
+  cores soak and recover ~2.5× slower).
+- **Auto-shift (sequential gearbox mode)** — `transmission(...)` inputs
+  `auto_shift`, `upshift_rpm`, `downshift_rpm`; `[P]` toggles it live.
+- **Shift light** — the tachometer frame turns orange from 94% of the redline
+  and flashes red from 98.5%.
+- **Exhaust cutout** — `[O]` opens it: exhaust audio ×1.8, less reverb, and
+  ~1.6× more outlet flow.
+- **Keybinds screen** — a KEYBINDS button on the dash (also reachable with
+  `[Tab]`) opens a full page listing every key binding and what it does.
+- Demo 11 — `11_compound_turbo_v6.mr` (compound two-stage turbo V6, water-air
+  intercooler, external wastegate).
+
+### Changed
+- `intercooler_thermal_response` is now the intercooler heat-soak time
+  constant (heat-up; cool-down is 2× slower).
+- `[Tab]` now cycles four screens: dash → engine view → engine + tach →
+  keybinds.
+- The LOAD ENGINE button is smaller (14 px) to share its area with the
+  KEYBINDS button.
+- Docs: `SCRIPT_REFERENCE.md`, README and the demo README updated; added
+  `CHANGELOG.md`.
+
+## v1.2.0 — 2026-12-22
+
+### Added
+- **Sequential twin-turbo** — `sequential_turbo(...)` engine input: primary
+  turbo + pre-spooled secondary that joins around `transition_rpm`
+  (`transition_width`, `pre_spool`).
+- **Exhaust backpressure & boost creep** — `exhaust_backpressure`,
+  `boost_creep`, `creep_start_rpm` on `turbocharger(...)`.
+- **External wastegate (screamer pipe)** — `external_wastegate`: loud, sharp
+  wastegate sound, halves boost creep.
+- **Surge tuning** — `surge_threshold`, `surge_strength`.
+- **Water-methanol injection** — `water_meth(...)` engine input: charge
+  cooling above `start_boost`, tank drains at `spray_rate`.
+- **Fuel presets** — `charge_cooling` input on `fuel(...)` plus presets
+  `pump_gasoline_fuel()`, `race_gas_fuel()`, `e85_fuel()`, `methanol_fuel()`.
+- **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
+  rpm live (100 rpm steps, `[Shift]` = 500).
+- `SCRIPT_REFERENCE.md` — every script value of the version documented.
+- Demo 10 — `10_sequential_turbo_water_meth.mr`.
+
+### Fixed
+- `02_2jz_twin_scroll.mr` was missing `starter_speed` (could not start).
+
+## v1.1.0 — 2026-12-22
+
+### Added
+- **Dyno run export** — a dyno pull that reaches the redline writes
+  `<engine>_dyno.txt` next to the engine script: peak torque / power / boost
+  / rpm and a table of the sweep every 500 rpm (`[D]` again cancels a run).
+
+### Fixed
+- 2JZ twin-scroll demo could not be started (starter speed).
+
+## v1.0.2 — 2026-12-22
+
+### Removed
+- Exhaust pipe / stack / flame visuals (did not match the game's art style) —
+  back to the clean turbo graphic.
+
+## v1.0.1 — 2026-12-22
+
+### Added / Changed
+- Turbo exhaust visuals overhaul: all-bank exhaust pipes, volute turbine
+  housing with inlet flange, thinner port-sized pipes, `exhaust_x`,
+  `exhaust_y`, `exhaust_angle` placement, flames tilt with the stack; demo
+  turbo placement fix.
+
+## v1.0.0 — 2026-12-22
+
+First public release: turbochargers, superchargers (roots / twin-screw /
+centrifugal), twincharging, electronic boost control + bypass, flex clutch,
+drivetrain flex, engine thermal model, exhaust convolution depth, pops and
+2-step sounds, Discord rich presence, turbo visuals + crackle flames, BOOST
+gauge, demo engines.
+
+## Before v1.0.0
+
+Initial fork development: turbo/supercharger/twincharging physics, backfire &
+2-step sound sample packs, turbo exhaust visuals and the boost gauge.
