@@ -575,7 +575,7 @@ flow, fuel flame-speed curves.
 | `[F4]` | next theme (Default, Amateur, Bubble Gum, Minimalistic, Night Vision, Paper) — **new in v1.4.0** |
 | `[F5]` | next dash layout (14 layouts) — **new in v1.4.0** |
 | `[Tab]` | cycle screens: dash → engine view → engine + tach → **keybinds** → dash |
-| `[F]`, `[Insert]`, `[Escape]` | fullscreen, start/stop video recording, quit |
+| `[F]`, `[Insert]`, `[Escape]` | fullscreen, start/stop **video recording** (saves `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`, relative to `bin\`; needs an even, stable window size — fullscreen always works), quit |
 
 **Keybinds screen (new in v1.3.0):** the **KEYBINDS** button next to
 LOAD ENGINE on the dash (also reachable with `[Tab]`) opens a full page that
@@ -661,6 +661,14 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.4.2
+
+- **`[Insert]` video recording is real now** — the build ships the
+  FFmpeg-based recorder (DTV=ON): `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
+  (H.264 1080p, real-time paced by wall clock, no audio), folder created
+  automatically, path logged on the dash. Odd-sized windows can't record
+  (H.264 needs even dimensions) — use fullscreen.
 
 ## What's new in v1.4.1
 

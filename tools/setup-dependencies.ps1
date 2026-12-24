@@ -52,4 +52,37 @@ if ($LASTEXITCODE -ne 0) {
 }
 Pop-Location
 
+# direct-to-video: FFmpeg 5+ compatibility (const AVCodec / AVOutputFormat) and
+# wall-clock frame timestamps (the video plays in real time whatever frame
+# rate the game renders at). Needed for the [Insert] video recorder.
+$dtvPatch = Join-Path $root "patches\direct-to-video_ffmpeg8.patch"
+Push-Location (Join-Path $deps "direct-to-video")
+git apply --reverse --check $dtvPatch 2>$null
+if ($LASTEXITCODE -ne 0) {
+    git apply $dtvPatch
+    if ($LASTEXITCODE -ne 0) { Pop-Location; throw "Failed to apply direct-to-video patch" }
+}
+Pop-Location
+
+# FFmpeg (video recording): direct-to-video links against FFmpeg. The BtbN
+# win64 GPL *shared* build has the headers, the MSVC import libraries
+# (.lib) and the runtime DLLs (libx264 included, so the H.264 encoder is
+# available without a GPU). Goes into dependencies\libraries\ffmpeg (not
+# tracked by git). Skipped when it is already there.
+$ffmpegDir = Join-Path $root "dependencies\libraries\ffmpeg"
+if (-not (Test-Path (Join-Path $ffmpegDir "lib\avcodec.lib"))) {
+    $ffmpegUrl = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n8.1-latest-win64-gpl-shared-8.1.zip"
+    $ffZip = Join-Path $env:TEMP "ffmpeg-n8.1-win64-gpl-shared.zip"
+    $ffTmp = Join-Path $env:TEMP "ffmpeg_extract"
+    Write-Host "Downloading FFmpeg (video recording)..."
+    Invoke-WebRequest -Uri $ffmpegUrl -OutFile $ffZip -UseBasicParsing
+    if (Test-Path $ffTmp) { Remove-Item -LiteralPath $ffTmp -Recurse -Force }
+    Expand-Archive -Path $ffZip -DestinationPath $ffTmp
+    $inner = Get-ChildItem $ffTmp -Directory | Select-Object -First 1
+    New-Item -ItemType Directory -Path $ffmpegDir -Force | Out-Null
+    Copy-Item (Join-Path $inner.FullName "*") $ffmpegDir -Recurse -Force
+    Remove-Item -LiteralPath $ffTmp -Recurse -Force
+    Write-Host "FFmpeg extracted to dependencies\libraries\ffmpeg"
+}
+
 Write-Host "Dependencies are ready."

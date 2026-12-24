@@ -274,6 +274,11 @@ class EngineSimApplication {
         int m_screenResolutionIndex;
         bool m_recording;
 
+        // Video recording ([Insert], DTV builds): output file of the current
+        // recording, "../workspace/video_capture/engine_sim_video_capture_<date>_<time>.mp4"
+        // relative to the working directory (bin/).
+        std::string m_recordingFile;
+
         ysVector m_background;
         ysVector m_foreground;
         ysVector m_shadow;

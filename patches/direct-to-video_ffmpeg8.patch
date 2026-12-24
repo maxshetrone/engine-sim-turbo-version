@@ -1,0 +1,134 @@
+diff --git a/include/encoder.h b/include/encoder.h
+index 8ff6b88..963fe53 100644
+--- a/include/encoder.h
++++ b/include/encoder.h
+@@ -3,6 +3,7 @@
+ 
+ #include "frame_queue.h"
+ 
++#include <chrono>
+ #include <thread>
+ #include <mutex>
+ 
+@@ -65,6 +66,9 @@ namespace atg_dtv {
+             FrameQueue m_queue;
+             VideoSettings m_videoSettings;
+             bool m_stopped;
++
++            // When the recording started (for the wall-clock frame times).
++            std::chrono::steady_clock::time_point m_startTime;
+     };
+ }  /* namespace atg_dtv */
+ 
+diff --git a/include/frame.h b/include/frame.h
+index c2c5335..2fb3c0e 100644
+--- a/include/frame.h
++++ b/include/frame.h
+@@ -12,6 +12,11 @@ namespace atg_dtv {
+             uint8_t *m_rgb;
+             int m_width, m_height;
+             int m_maxWidth, m_maxHeight;
++
++            // Wall-clock time of the frame in seconds since the encoder
++            // started (set by Encoder::newFrame; used for the frame pts so
++            // the video plays in real time whatever rate the game renders at).
++            double m_time = 0.0;
+     };
+ }  /* namespace atg_dtv */
+ 
+diff --git a/src/encoder.cpp b/src/encoder.cpp
+index 084a293..e3ff11d 100644
+--- a/src/encoder.cpp
++++ b/src/encoder.cpp
+@@ -22,6 +22,7 @@ void atg_dtv::Encoder::run(
+     m_videoSettings = settings;
+     m_stopped = false;
+     m_error = Error::None;
++    m_startTime = std::chrono::steady_clock::now();
+ 
+     m_queue.initialize(bufferSize);
+ 
+@@ -52,22 +53,34 @@ void atg_dtv::Encoder::stop() {
+ }
+ 
+ atg_dtv::Frame *atg_dtv::Encoder::newFrame(bool wait) {
+-    return m_queue.newFrame(
++    Frame *frame = m_queue.newFrame(
+         m_videoSettings.inputWidth,
+         m_videoSettings.inputHeight,
+         m_videoSettings.inputAlpha,
+         wait);
++
++    if (frame != nullptr) {
++        frame->m_time = std::chrono::duration<double>(
++            std::chrono::steady_clock::now() - m_startTime).count();
++    }
++
++    return frame;
+ }
+ 
+ void atg_dtv::Encoder::submitFrame() {
+     m_queue.submitFrame();
+ }
+ 
++// The codec/stream time base is { 1, frameRate * TimeBaseScale }: the finer
++// ticks let the wall-clock frame timestamps (see generateFrame) stay strictly
++// increasing even when the game renders faster than frameRate.
++static constexpr int TimeBaseScale = 10;
++
+ struct OutputStream {
+     AVStream *av_stream = nullptr;
+     AVCodecContext *codecContext = nullptr;
+ 
+-    int64_t nextPts = 0;
++    int64_t nextPts = -1;
+ 
+     AVFrame *frame = nullptr, *tempFrame = nullptr;
+     AVPacket *tempPacket = nullptr;
+@@ -79,7 +92,7 @@ struct OutputStream {
+ atg_dtv::Encoder::Error addStream(
+         OutputStream *ost,
+         AVFormatContext *oc,
+-        AVCodec **codec,
++        const AVCodec **codec,
+         AVCodecID codecId,
+         atg_dtv::Encoder::VideoSettings &settings)
+ {
+@@ -133,7 +146,7 @@ atg_dtv::Encoder::Error addStream(
+             codecContext->width = settings.width;
+             codecContext->height = settings.height;
+ 
+-            ost->av_stream->time_base = { 1, settings.frameRate };
++            ost->av_stream->time_base = { 1, settings.frameRate * TimeBaseScale };
+             codecContext->time_base = ost->av_stream->time_base;
+ 
+             codecContext->gop_size = 12;
+@@ -270,7 +283,16 @@ void generateFrame(
+                 ost->frame->linesize);
+     }
+ 
+-    ost->frame->pts = ost->nextPts++;
++    // Wall-clock timestamp in {1, frameRate * TimeBaseScale} units: the video
++    // plays in real time whatever frame rate the game renders at. The muxer
++    // needs strictly increasing timestamps; a frame that lands on the same
++    // tick as the previous one is pushed to the next tick (never happens
++    // unless the game renders faster than 600 fps).
++    int64_t pts = (int64_t)(
++        src->m_time * settings.frameRate * TimeBaseScale + 0.5);
++    if (pts <= ost->nextPts) pts = ost->nextPts + 1;
++    ost->nextPts = pts;
++    ost->frame->pts = pts;
+ }
+ 
+ atg_dtv::Encoder::Error writeFrame(
+@@ -308,8 +330,8 @@ void atg_dtv::Encoder::worker() {
+     Error err = Error::None;
+ 
+     AVFormatContext *oc = nullptr;
+-    AVOutputFormat *fmt;
+-    AVCodec *videoCodec = nullptr;
++    const AVOutputFormat *fmt;
++    const AVCodec *videoCodec = nullptr;
+     OutputStream videoStream;
+     bool openedFile = false;
+ 

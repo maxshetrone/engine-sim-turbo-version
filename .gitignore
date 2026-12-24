@@ -22,6 +22,9 @@ release/
 # dependency checkouts (fetched with tools/setup-dependencies.ps1)
 dependencies/submodules/
 
+# fetched libraries (FFmpeg for the video recorder, fetched by setup-dependencies.ps1)
+dependencies/libraries/
+
 
 # runtime temp files written by the game
 assets/_loaded_engine.mr

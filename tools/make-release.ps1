@@ -74,6 +74,18 @@ New-Item -ItemType Directory -Path (Join-Path $stage "bin") -Force | Out-Null
 Copy-Item (Join-Path $root "bin\*.dll") (Join-Path $stage "bin")
 Copy-Item $binExe (Join-Path $stage "bin")
 
+# FFmpeg runtime DLLs (video recording, [Insert]): the exe links FFmpeg's
+# av*.dll / sw*.dll. Copied straight from the dependencies folder when it is
+# there, so the zip always ships them even if bin\ is missing them.
+$ffmpegBin = Join-Path $root "dependencies\libraries\ffmpeg\bin"
+if (Test-Path $ffmpegBin) {
+    Copy-Item (Join-Path $ffmpegBin "*.dll") (Join-Path $stage "bin") -Force
+    $ffmpegLicense = Join-Path $root "dependencies\libraries\ffmpeg\LICENSE.txt"
+    if (Test-Path $ffmpegLicense) {
+        Copy-Item $ffmpegLicense (Join-Path $stage "FFMPEG-LICENSE.txt") -Force
+    }
+}
+
 # delta engine data (shaders + fonts) and delta.conf: the exe reads
 # delta.conf from its own folder to find them (EngineSimApplication::
 # initialize). Without delta.conf it falls back to the source-tree path and

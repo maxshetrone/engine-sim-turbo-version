@@ -42,7 +42,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.4.1";
+std::string EngineSimApplication::s_buildVersion = "1.4.2";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -667,11 +667,27 @@ void EngineSimApplication::run() {
             else if (isRecording()) {
                 stopRecording();
             }
+            else if (!isRecording() && m_infoCluster != nullptr) {
+                // H.264 needs an even, stable frame size: an odd-sized
+                // window (or one that is still being resized) can't record.
+                m_infoCluster->setLogMessage(
+                    "CANNOT RECORD: WINDOW MUST BE EVEN-SIZED & STABLE (USE FULLSCREEN)");
+            }
         }
 
         if (isRecording() && !readyToRecord()) {
             stopRecording();
         }
+
+#ifdef ATG_ENGINE_SIM_VIDEO_CAPTURE
+        if (isRecording()
+            && m_encoder.getError() != atg_dtv::Encoder::Error::None)
+        {
+            // The encoder failed (e.g. could not open the output file):
+            // stop and let stopRecording() log the error code.
+            stopRecording();
+        }
+#endif
 
         if (!m_paused || m_engine.ProcessKeyDown(ysKey::Code::Right)) {
             process(m_engine.GetFrameLength());
@@ -2317,12 +2333,34 @@ void EngineSimApplication::refreshUserInterface() {
 
 void EngineSimApplication::startRecording() {
     m_recording = true;
+    m_recordingFile.clear();
 
 #ifdef ATG_ENGINE_SIM_VIDEO_CAPTURE
     atg_dtv::Encoder::VideoSettings settings{};
 
-    // Output filename
-    settings.fname = "../workspace/video_capture/engine_sim_video_capture.mp4";
+    // Output: ../workspace/video_capture/engine_sim_video_capture_<date>_<time>.mp4
+    // (relative to the working directory, i.e. bin/ -> <game folder>/workspace/).
+    // The folder is created when missing (the encoder does not create it).
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path captureDir("../workspace/video_capture");
+    fs::create_directories(captureDir, ec);
+
+    char fileName[128];
+    const std::time_t now = std::time(nullptr);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &now);
+#else
+    localtime_r(&now, &local);
+#endif
+    std::snprintf(fileName, sizeof(fileName),
+        "engine_sim_video_capture_%04d%02d%02d_%02d%02d%02d.mp4",
+        local.tm_year + 1900, local.tm_mon + 1, local.tm_mday,
+        local.tm_hour, local.tm_min, local.tm_sec);
+
+    m_recordingFile = (captureDir / fileName).generic_string();
+    settings.fname = m_recordingFile;
     settings.inputWidth = m_engine.GetScreenWidth();
     settings.inputHeight = m_engine.GetScreenHeight();
     settings.width = settings.inputWidth;
@@ -2332,6 +2370,10 @@ void EngineSimApplication::startRecording() {
     settings.bitRate = 40000000;
 
     m_encoder.run(settings, 2);
+
+    if (m_infoCluster != nullptr) {
+        m_infoCluster->setLogMessage(std::string("RECORDING -> ") + fileName);
+    }
 #endif /* ATG_ENGINE_SIM_VIDEO_CAPTURE */
 }
 
@@ -2363,16 +2405,37 @@ void EngineSimApplication::stopRecording() {
 #ifdef ATG_ENGINE_SIM_VIDEO_CAPTURE
     m_encoder.commit();
     m_encoder.stop();
+
+    if (m_infoCluster != nullptr && !m_recordingFile.empty()) {
+        const atg_dtv::Encoder::Error error = m_encoder.getError();
+        if (error == atg_dtv::Encoder::Error::None) {
+            const std::string name =
+                std::filesystem::path(m_recordingFile).filename().string();
+            m_infoCluster->setLogMessage("VIDEO SAVED: " + name);
+        }
+        else {
+            m_infoCluster->setLogMessage(
+                "RECORDING FAILED (ENCODER ERROR "
+                + std::to_string((int)error) + ")");
+        }
+    }
+    m_recordingFile.clear();
 #endif /* ATG_ENGINE_SIM_VIDEO_CAPTURE */
 }
 
 void EngineSimApplication::recordFrame() {
 #ifdef ATG_ENGINE_SIM_VIDEO_CAPTURE
+    if (m_encoder.getError() != atg_dtv::Encoder::Error::None) return;
+
     atg_dtv::Frame *frame = m_encoder.newFrame(false);
-    if (frame != nullptr && m_encoder.getError() == atg_dtv::Encoder::Error::None) {
-        m_engine.GetDevice()->ReadRenderTarget(m_engine.GetScreenRenderTarget(), frame->m_rgb);
+    if (frame == nullptr) {
+        // The encoder is behind: drop the frame (the wall-clock timestamps
+        // keep the video in real time).
+        return;
     }
 
+    m_engine.GetDevice()->ReadRenderTarget(
+        m_engine.GetScreenRenderTarget(), frame->m_rgb);
     m_encoder.submitFrame();
 #endif /* ATG_ENGINE_SIM_VIDEO_CAPTURE */
 }

@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.4.1** — the version string lives in
+**Current release: v1.4.2** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -130,6 +130,12 @@ repository).
   sprayer `[I]` that cools the intercooler heat soak back out.
 - **Dyno pull graph** — engaging the dyno `[D]` brings the torque/power
   graph to the front of the oscilloscope and clears the previous pull.
+- **Video recording (new in v1.4.2)** — `[Insert]` starts/stops a video of
+  the game: `<game folder>\workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
+  (H.264, 1080p, real time, no audio). The folder is created automatically
+  and the file name is logged on the dash. Needs an even, stable window
+  size — fullscreen always works. Uses FFmpeg (GPL build, see
+  `FFMPEG-LICENSE.txt` in the release zip).
 - **Engine thermal model** — `heat_transfer_coefficient`, `block_temperature`
   on `engine(...)` and the `celcius(...)` script helper.
 - **Exhaust audio depth** — `convolution` amount on `engine(...)`, exhaust
@@ -239,7 +245,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.4.1.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.4.2.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source). When a new zip is built, older `ES2D-Turbo-*.zip` files in
 `release/` are moved into `release/old_versions/` automatically, so

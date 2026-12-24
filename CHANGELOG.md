@@ -7,6 +7,34 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.4.2 — 2026-12-24
+
+### Added
+- **Video recording actually works now (`[Insert]`)** — the build now ships
+  the stock direct-to-video/FFmpeg recorder (CMake `DTV=ON`, FFmpeg 8.1
+  shared GPL build in `dependencies\libraries\ffmpeg`, its DLLs included in
+  the release zip). Press `[Insert]` to start/stop recording:
+  - output: `<game folder>\workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
+    (H.264, 1920x1080, ~40 Mbps, no audio track) — the folder is created
+    automatically, each recording gets its own timestamped name;
+  - the dash logs `RECORDING -> <file>` on start and `VIDEO SAVED: <file>`
+    (or `RECORDING FAILED (ENCODER ERROR n)`) on stop;
+  - the video is paced by wall-clock frame timestamps, so it plays in real
+    time whatever frame rate the game renders at (the stock encoder assumed
+    a fixed 60 fps);
+  - needs an even, stable window size (H.264 requirement): if the window is
+    odd-sized the dash says `CANNOT RECORD: WINDOW MUST BE EVEN-SIZED &
+    STABLE (USE FULLSCREEN)` — fullscreen always works.
+- direct-to-video patches (`patches/direct-to-video_ffmpeg8.patch`):
+  FFmpeg 5+ const-correctness, wall-clock frame pts, and dropped frames are
+  no longer submitted to the frame queue when the encoder is behind.
+
+### Changed
+- `tools\setup-dependencies.ps1` also fetches FFmpeg into
+  `dependencies\libraries\ffmpeg`; `tools\build.ps1` turns on `DTV=ON` when
+  it is present; `tools\make-release.ps1` ships the FFmpeg DLLs and
+  `FFMPEG-LICENSE.txt` (FFmpeg GPL build, https://ffmpeg.org/legal.html).
+
 ## v1.4.1 — 2026-12-24
 
 ### Changed
