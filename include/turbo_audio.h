@@ -39,6 +39,10 @@ class TurboAudioSynthesizer {
             float surgeFrequency = 15.0f;
             float surgeDecayTime = 0.45f;
             float surgeMinSpeed = 0.75f;    // surge sample speed at full spool
+
+            float wastegateExternal = 0.0f; // 1 = screamer pipe (loud, sharp)
+            float surgeThreshold = 0.20f;   // minimum spool for the surge flutter
+            float surgeStrength = 1.0f;     // scales the surge/flutter layer
         };
 
     public:

@@ -1,0 +1,578 @@
+# ES2D Turbo Version — Script Reference
+
+Every script value of the **ES2D Turbo Version** of Engine Simulator (v1.2.0):
+what each node / input is, its default, and what it does to the engine.
+
+This is the in-repo version of what the Engine Maker web tool showed in its
+forms. An engine script (`.mr`, like `assets/engines/turbo-mod-demos/*.mr`)
+is loaded through `assets/main.mr`:
+
+```
+import "engine_sim.mr"
+import "themes/default.mr"
+import "engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr"
+
+use_default_theme()
+main()
+```
+
+Everything below is available inside any engine script with
+`import "engine_sim.mr"` (no extra imports needed).
+
+---
+
+## Units & helpers
+
+Script numbers are plain SI values scaled by `units.*`:
+
+| Helper | Meaning |
+|---|---|
+| `units.rpm`, `units.sec`, `units.minute` | engine speed and time |
+| `units.bar`, `units.atm`, `units.Pa`, `units.psi`, `units.inHg` | pressure |
+| `units.deg`, `units.rad` | angle |
+| `units.inch`, `units.mm`, `units.m`, `units.foot` | length |
+| `units.L`, `units.cc`, `units.mL` | volume |
+| `units.kg`, `units.g`, `units.lb` | mass |
+| `units.N`, `units.lbf` | force |
+| `units.lb_ft`, `units.Nm` | torque |
+| `units.hp`, `units.kW`, `units.W` | power |
+| `units.kJ`, `units.kJ / units.g` | energy / specific energy |
+| `units.kg / units.L` | density |
+| `units.thou` (thousandth of an inch) | valve lift |
+
+Helper nodes:
+
+| Helper | What it does |
+|---|---|
+| `celcius(x)` | converts °C to K (for `block_temperature`) |
+| `k_carb(x)` | flow rating (cfm @ 28 inH2O) used by intake / exhaust flow rates |
+| `k_28inH2O(x)` | the same flow scale, explicit 28 inH2O |
+| `circle_area(d)` | π·d²/4 (used for cross-section areas) |
+| `turbulence_to_flame_speed_ratio_default()` | default flame-speed curve of a fuel |
+| `rod_moment_of_inertia(mass:…, length:…)`, `disk_moment_of_inertia(mass:…, radius:…)` | inertia helpers |
+
+`label name(expr)` stores a named value; `function f(x) …` builds a sampled
+curve (used for port flow, timing advance, fuel turbulence);
+
+---
+
+## `engine(...)` — the engine
+
+| Input | Default | What it does |
+|---|---|---|
+| `params` | `engine_parameters()` | shared parameters block (name, redline, starter, fuel) |
+| `name` | `params.name` | engine name shown in the app / Discord / dyno report |
+| `redline` | `params.redline` | redline rpm (gauge marks, dyno sweep end) |
+| `starter_speed` | `params.starter_speed` (200 rpm) | how fast the starter cranks the engine |
+| `starter_torque` | `params.starter_torque` (200 lb-ft) | starter torque; too low / low speed can fail to fire |
+| `dyno_min_speed` | `1000 * units.rpm` | where the dyno sweep starts (`[D]`) |
+| `dyno_max_speed` | `redline` | highest dyno speed |
+| `dyno_hold_step` | `100 * units.rpm` | rpm step of the dyno hold control (`[H]` + `[G]` + wheel) |
+| `fuel` | `params.fuel` | fuel block (`fuel(...)` or a preset, see below) |
+| `throttle_gamma` | `1.0` | response curve of the throttle (`1 − s^gamma`) |
+| `throttle` | `direct_throttle_linkage(gamma: throttle_gamma)` | throttle model (or `governor(...)`) |
+| `turbocharger` | `turbocharger(enabled: false)` | a turbo (see `turbocharger(...)`) |
+| `supercharger` | `supercharger(enabled: false)` | a belt blower (see `supercharger(...)`) |
+| `twincharged` | `twincharged(enabled: false)` | compound blower + turbo (series) |
+| `sequential_turbo` | `sequential_turbo(enabled: false)` | sequential twin-turbo (primary + secondary) |
+| `water_meth` | `water_meth(enabled: false)` | water-methanol injection |
+| `simulation_frequency` | `10000` | physics steps per second (`[N]` + wheel changes it live) |
+| `hf_gain` | `0.01` | high-frequency audio gain (`[B]` + wheel) |
+| `jitter` | `0.5` | audio jitter |
+| `noise` | `1.0` | audio noise |
+| `pops_volume` | `1.0` | exhaust pops / crackle volume (0 = off) |
+| `pops_sound` | `""` | custom pops sample (`""` = procedural / clip pool) |
+| `two_step_volume` | `1.0` | 2-step loop volume |
+| `two_step_sound` | `""` | custom 2-step loop wav (`""` = none) |
+| `heat_transfer_coefficient` | `100.0` | chamber wall heat transfer (W/m²K), thermal model |
+| `block_temperature` | `celcius(90)` | wall (block) temperature in K |
+| `convolution` | `1.0` | exhaust impulse-response mix (1 = stock, 0 = dry) |
+
+`engine_parameters(...)` carries: `name`, `redline` (6000 rpm), `starter_speed`
+(200 rpm), `starter_torque` (200 lb-ft), `fuel` (`fuel()`).
+
+
+---
+
+## `fuel(...)` — fuel chemistry & presets
+
+| Input | Default | What it does |
+|---|---|---|
+| `name` | `"Gasoline [Default]"` | display name |
+| `molecular_mass` | `100 * units.g` | molar mass of the fuel (mixture math) |
+| `energy_density` | `48.1 * units.kJ / units.g` | energy released per gram burned |
+| `density` | `0.755 * units.kg / units.L` | liquid density (fuel volume -> mass) |
+| `molecular_afr` | `12.5` | stoichiometric air/fuel ratio in the sim's molecular units |
+| `turbulence_to_flame_speed_ratio` | `turbulence_to_flame_speed_ratio_default()` | flame-speed vs turbulence curve |
+| `max_burning_efficiency` | `0.8` | how completely the charge burns |
+| `burning_efficiency_randomness` | `0.5` | cycle-to-cycle burn variation |
+| `low_efficiency_attenuation` | `0.6` | how much poor mixtures lose efficiency |
+| `max_turbulence_effect` | `2.0` | turbulence boost on flame speed |
+| `max_dilution_effect` | `10.0` | how much exhaust dilution slows the burn |
+| `charge_cooling` | `0.0` | **evaporative charge cooling in K** — cools the intake charge (denser -> more power) |
+
+**Fuel presets** (`es/part-library/parts/fuels.mr`, use as `fuel: e85_fuel()`):
+
+| Preset | Energy | AFR | Max burn eff. | Charge cooling |
+|---|---|---|---|---|
+| `pump_gasoline_fuel()` | 48.1 kJ/g | 12.5 | 0.80 | 0 K |
+| `race_gas_fuel()` — 100 octane | 48.6 kJ/g | 12.2 | 0.92 | 3 K |
+| `e85_fuel()` — 85% ethanol | 33.2 kJ/g | 8.3 | 0.90 | 12 K |
+| `methanol_fuel()` — M100 | 19.9 kJ/g | 5.5 | 1.00 | 25 K |
+
+
+---
+
+## `turbocharger(...)` — exhaust-driven turbo
+
+Core boost / spool:
+
+| Input | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | off = the turbo does nothing |
+| `twin_scroll` | `false` | split-scroll turbine: earlier onset, ~30% faster spool |
+| `variable_geometry` | `false` | VGT vanes: earliest onset / fastest spool + stronger part-throttle boost |
+| `max_boost` | `0.7 * units.bar` | boost target above ambient at full spool |
+| `spool_start_rpm` | `2500 * units.rpm` | where boost starts building |
+| `spool_full_rpm` | `5500 * units.rpm` | where the target reaches full boost |
+| `spool_time` | `0.8 * units.sec` | time constant to spool up |
+| `decay_time` | `0.5 * units.sec` | time constant to lose spool off-throttle |
+| `compressor_efficiency` | `0.72` | compressor efficiency (charge heat, drive loss) |
+| `intercooler_efficiency` | `0.65` | 0 = no intercooler (hot charge), 1 = charge back to ambient |
+| `intercooler_pressure_drop` | `0.045` | fraction of boost lost across the intercooler |
+| `ambient_pressure` | `1.0 * units.atm` | ambient for this stage |
+| `ambient_temperature` | `298.15` (K) | ambient for this stage |
+
+Geometry (a simplified spool model — all neutral at the defaults):
+
+| Input | Default | What it does |
+|---|---|---|
+| `turbine_ar` | `0.82` | A/R: smaller -> earlier, quicker spool but chokes the top end |
+| `turbine_inducer`, `turbine_exducer` | `50`, `45` mm | turbine wheel size: bigger = more inertia, later onset; exducer sets flow capacity |
+| `compressor_inducer`, `compressor_exducer` | `45`, `58` mm | compressor wheel: bigger = more inertia; inducer sets flow capacity |
+| `compressor_blade_count` | `12` | blade count (also the drawn wheel) |
+| `compressor_splitter_count` | `9` | splitter blades (map detail) |
+| `ported_shroud` | `0.20` | ported-shroud surge margin |
+| `compressor_surge_flow`, `compressor_choke_flow` | `0.16`, `1.08` | surge / choke flow limits |
+| `compressor_map_curvature` | `0.72` | compressor map shape |
+| `charge_volume` | `6.0 * units.L` | charge pipe volume |
+| `charge_pressure_response` | `0.085 * units.sec` | charge pipe pressure time constant |
+| `charge_duct_inertia`, `charge_duct_damping` | `0.14`, `0.28` | charge air dynamics |
+| `intercooler_thermal_response` | `4.5 * units.sec` | intercooler heat soak time |
+
+
+Wastegate / blow-off / electronic boost control:
+
+| Input | Default | What it does |
+|---|---|---|
+| `wastegate_spring` | `0.58` | wastegate cracking pressure (fraction of target) |
+| `wastegate_response` | `0.055 * units.sec` | wastegate actuator response |
+| `wastegate_bypass` | `0.75` | how much exhaust the gate can divert |
+| `wastegate_start` | `0.82` | spool fraction where the gate starts opening |
+| `blow_off_valve` | `0.0` | BOV size (0 = none) |
+| `blow_off_valve_area`, `blow_off_spring`, `blow_off_recirculation` | `1.0`, `0.08`, `0.0` | BOV behaviour |
+| `boost_controller` | `false` | electronic boost control on/off |
+| `boost_controller_gain` | `1.0` | EBC gain — faster spool |
+| `boost_controller_response` | `0.08 * units.sec` | EBC actuator response |
+| `boost_gear_1` … `boost_gear_6` | `1.0` | per-gear boost target multiplier (0..2) |
+| `shaft_inertia`, `turbine_drive`, `compressor_load` | `1.0`, `3.0`, `0.55` | shaft dynamics |
+| `bearing_friction`, `windage_friction` | `0.18`, `0.35` | shaft losses |
+| `max_shaft_speed` | `160000 * units.rpm` | shaft speed cap |
+
+**Exhaust side, boost creep, wastegate, surge (new in v1.2.0):**
+
+| Input | Default | What it does |
+|---|---|---|
+| `exhaust_backpressure` | `0.0` | how restrictive the turbine side is (0 = free exhaust, 1 = realistic, up to 2). Costs boost at high rpm (pumping loss) and raises the modeled turbine inlet pressure |
+| `boost_creep` | `0.0` | fraction of extra boost the wastegate can no longer control at high rpm (0..1): boost climbs above `max_boost` toward `(1 + boost_creep) × max_boost` |
+| `creep_start_rpm` | `4500 * units.rpm` | rpm where the creep starts; full creep at `spool_full_rpm` (or +1000 rpm if that is lower) |
+| `external_wastegate` | `false` | screamer pipe: wastegate sound is much louder/sharp and the boost creep is halved |
+| `surge_threshold` | `0.20` | minimum spool fraction at which lifting the throttle makes the compressor surge ("stutututu") |
+| `surge_strength` | `1.0` | scales the surge/flutter layer loudness |
+
+Audio:
+
+| Input | Default | What it does |
+|---|---|---|
+| `whistle_volume` | `0.25` | turbo whistle loudness |
+| `surge_volume` | `0.45` | compressor surge/flutter loudness |
+| `compressor_whoosh_volume` | `0.35` | induction whoosh |
+| `turbine_rush_volume` | `0.35` | exhaust rush |
+| `bearing_volume` | `0.08` | bearing hiss |
+| `blade_pass_volume` | `0.12` | blade-pass tone |
+| `wastegate_volume` | `0.15` | wastegate bleed (×6 louder with `external_wastegate`) |
+| `blow_off_volume` | `0.30` | blow-off "psshh" |
+| `audio_volume`, `spool_volume`, `flutter_volume` | `1.0` | master / spool layers / flutter layer |
+| `whistle_min_frequency`, `whistle_max_frequency` | `450`, `3600` Hz | whistle pitch range |
+| `whistle_pitch_scale` | `1.0` | overall whistle pitch |
+| `surge_frequency` | `15.0` | flutter pulse rate (Hz) |
+| `surge_decay_time` | `0.45 * units.sec` | flutter decay |
+| `surge_sound`, `blow_off_sound` | `""` | sample paths (`""` = generated) |
+| `surge_sound_min_speed` | `0.75` | playback speed of the surge sample at full spool |
+
+Looks (cosmetic only):
+
+| Input | Default | What it does |
+|---|---|---|
+| `position_x`, `position_y` | `0.0` | graphic offset from crank center (m); both 0 = auto layout |
+| `visual_scale` | `1.0` | graphic size |
+
+
+---
+
+## `supercharger(...)` — belt-driven blower
+
+| Input | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | on/off |
+| `type` | `"roots"` | `"roots"`, `"twin-screw"` (linear with rpm) or `"centrifugal"` (boost with rpm²) |
+| `max_boost` | `0.7 * units.bar` | boost target |
+| `boost_start_rpm`, `boost_full_rpm` | `1500`, `5500` rpm | rpm range over which boost builds |
+| `compressor_efficiency` | `0.72` | compressor efficiency |
+| `intercooler_efficiency` | `0.65` | intercooler efficiency |
+| `drive_loss` | `1.0` | belt drag multiplier (0 = free-spinning; 1 = full parasitic loss) |
+| `bypass_valve` | `0.0` | bypass valve max opening (0 = none, 1 = full) |
+| `bypass_start_rpm`, `bypass_full_rpm` | `3500`, `5500` rpm | where the bypass opens (lets a turbo take over, e.g. twincharging) |
+| `compressor_inducer`, `compressor_exducer` | `45`, `58` mm | wheel size (capacity / inertia) |
+| `compressor_blade_count` | `12` | blade count (graphics/audio) |
+| `whistle_volume`, `whistle_min_frequency`, `whistle_max_frequency`, `whistle_pitch_scale` | `0.25`, `450`, `3600`, `1.0` | blower whine |
+| `blow_off_volume`, `audio_volume`, `spool_volume`, `blow_off_sound` | `0.30`, `1.0`, `1.0`, `""` | other audio |
+| `position_x`, `position_y`, `visual_scale` | `0.0`, `0.0`, `1.0` | placement / size (cosmetic) |
+
+## `twincharged(...)` — blower + turbo in series
+
+| Input | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | on/off |
+| `supercharger` | `supercharger(enabled: false)` | low-pressure belt stage (its bypass hands over to the turbo) |
+| `turbocharger` | `turbocharger(enabled: false)` | high-pressure turbo stage |
+
+The two stages are compounded: their pressure ratios multiply (not just
+their boost adding).
+
+## `sequential_turbo(...)` — sequential twin-turbo (new in v1.2.0)
+
+A small **primary** turbo makes boost from low rpm; a big **secondary** is
+kept pre-spooled and joins in around the transition rpm. The primary fades
+back as the secondary takes over, so the boost curve is: early boost → plateau
+→ second surge.
+
+| Input | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | on/off |
+| `primary` | `turbocharger(enabled: false)` | low-rpm stage. Tune with its own `max_boost`, `spool_start_rpm`, `spool_full_rpm`, … |
+| `secondary` | `turbocharger(enabled: false)` | high-rpm stage (its own boost curve) |
+| `transition_rpm` | `4200 * units.rpm` | rpm where the secondary gate starts to open (the primary starts phasing down here) |
+| `transition_width` | `1200 * units.rpm` | width of the hand-off: full secondary by `transition_rpm + transition_width` (smoothstep) |
+| `pre_spool` | `0.2` | how much the secondary is kept pre-spooled before its transition (spool fraction; 0 = old-school laggy big turbo) |
+
+Total boost = primary boost + secondary boost × gate. Extra keywords like
+`backpressure`, `creep`, `external_wastegate`, `surge_*` go on the stage
+turbochargers. See `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+```
+sequential_turbo: sequential_turbo(
+    primary: turbocharger(enabled: true, max_boost: 0.45 * units.bar,
+        spool_start_rpm: 1100 * units.rpm, spool_full_rpm: 2900 * units.rpm),
+    secondary: turbocharger(enabled: true, max_boost: 0.75 * units.bar,
+        spool_start_rpm: 2600 * units.rpm, spool_full_rpm: 5200 * units.rpm),
+    transition_rpm: 4200 * units.rpm,
+    transition_width: 1200 * units.rpm,
+    pre_spool: 0.25
+),
+```
+
+## `water_meth(...)` — water-methanol injection (new in v1.2.0)
+
+Sprays a water/methanol mix into the charge pipe above a boost threshold.
+The evaporating mix cools the charge (denser air = more power) and the tank
+drains while it sprays (a full tank typically lasts a couple of minutes of
+full boost; when it is empty the cooling stops).
+
+| Input | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | on/off |
+| `start_boost` | `0.4 * units.bar` | boost where the pump starts spraying (progressive ramp) |
+| `full_boost` | `0.8 * units.bar` | boost where the spray reaches full flow |
+| `cooling` | `35.0` | K of charge cooling at full flow (roughly +10–15% charge density) |
+| `tank_capacity` | `4.0 * units.L` | tank volume |
+| `spray_rate` | `0.25 * units.L / units.minute` | consumption at full flow |
+
+
+---
+
+## `ignition_module(...)` — ignition, rev limiter, 2-step launch control
+
+| Input | Default | What it does |
+|---|---|---|
+| `timing_curve` | (required `function`) | ignition advance (° before TDC) vs rpm |
+| `rev_limit` | `7000 * units.rpm` | hard rev limiter |
+| `limiter_duration` | `0.5 * units.sec` | how long the limiter cuts spark each time it hits |
+| `two_step_rpm` | `4000 * units.rpm` | 2-step launch limiter rpm (toggled in-game with `[L]`) |
+
+In-game launch-control tuning (new in v1.2.0): **`[Page Up]` / `[Page Down]`**
+raise / lower the 2-step rpm by 100 (hold `[Shift]` for 500 rpm steps); the
+new value is shown in the log line. `[L]` toggles the 2-step on/off.
+
+## Throttle: `direct_throttle_linkage(...)` / `governor(...)`
+
+| Node | Input | Default | What it does |
+|---|---|---|---|
+| `direct_throttle_linkage` | `gamma` | `1.0` | pedal-to-plate curve: plate closedness = 1 − s^gamma |
+| `governor` | `min_speed`, `max_speed` | `1.0`, `1.0` | speed range the governor holds |
+| | `min_v`, `max_v` | `−2.0`, `2.0` | throttle command range |
+| | `k_s`, `k_d`, `gamma` | `1.0`, `300.0`, `0.1` | PID speed control gains / response curve |
+
+## `intake(...)` — intake plenum & runners
+
+| Input | Default | What it does |
+|---|---|---|
+| `parameters` | `intake_parameters()` | reusable parameter block |
+| `plenum_volume` | `2.0 * units.L` | plenum volume |
+| `plenum_cross_section_area` | `100 * units.cm2` | plenum cross-section |
+| `intake_flow_rate` | `0` | inlet flow restriction (0 = none) |
+| `idle_flow_rate` | `0` | idle bypass flow |
+| `molecular_afr` | `12.5` | fuelling target (air/fuel ratio) |
+| `idle_throttle_plate_position` | `0.975` | throttle plate closedness at idle |
+| `throttle_gamma` | `2.0` | throttle curve inside the intake model |
+| `runner_length` | `4.0 * units.inch` | intake runner length (resonance / ram) |
+| `runner_flow_rate` | `k_carb(200)` | runner flow capacity |
+| `velocity_decay` | `0.25` | velocity decay in the plenum |
+
+An intake is attached to cylinders with `.add_intake(...)`; cylinder banks /
+heads take `intake:` references (see the demo engines).
+
+## `exhaust_system(...)` — exhaust & muffler model
+
+| Input | Default | What it does |
+|---|---|---|
+| `parameters` | `exhaust_system_parameters()` | reusable parameter block |
+| `volume` | `100 * units.L` | muffler / pipe volume |
+| `length` | `volume / collector_cross_section_area` | exhaust length |
+| `collector_cross_section_area` | `circle_area(2.0 * units.inch)` | collector area |
+| `outlet_flow_rate` | `k_carb(1000)` | tailpipe flow limit |
+| `primary_tube_length` | `10 * units.inch` | primary tube length |
+| `primary_flow_rate` | `k_carb(100)` | primary tube flow limit |
+| `audio_volume` | `1.0` | exhaust loudness |
+| `velocity_decay` | `1.0` | gas velocity decay |
+| `backflow_atmospheric_mixing` | `0.0` | mixing at the outlet during backflow |
+| `impulse_response` | (node) | convolution IR: `impulse_response(filename: "…", volume: 1.0)` |
+
+`impulse_response(filename, volume)`: convolution sample + volume.
+
+## `transmission(...)`
+
+| Input | Default | What it does |
+|---|---|---|
+| `max_clutch_torque` | `1000 * units.lb_ft` | clutch torque capacity |
+| `max_clutch_flex` | `5 * units.deg` | clutch flexibility |
+| `limit_clutch_flex` | `true` | clamp the flex |
+| `clutch_stiffness` | `100 * units.lb_ft / units.deg` | clutch spring rate |
+| `clutch_damping` | `1.0` | clutch damping |
+| `simulate_flex` | `false` | simulate clutch flex at all |
+
+## `vehicle(...)` (driving simulator vehicle model)
+
+| Input | Default | What it does |
+|---|---|---|
+| `mass` | `1000 * units.kg` | vehicle mass |
+| `drag_coefficient` | `0.25` | aero drag |
+| `cross_sectional_area` | `72 in × 72 in` | frontal area |
+| `diff_ratio` | `3.42` | final drive |
+| `tire_radius` | `10 * units.inch` | tire radius |
+| `rolling_resistance` | `2000` | rolling resistance |
+| `stiffness`, `damping`, `max_flex`, `limit_flex`, `simulate_flex` | `50 lb-ft/deg`, `1.0`, `30 deg`, `true`, `false` | driveline flex |
+| `max_brake_force`, `max_brake_torque` | `5000 N`, `600 lb-ft` | brakes |
+| `coeff_static_friction`, `coeff_dynamic_friction` | `0.7`, `0.49` | tire grip |
+| `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` | `70 in`, `60 in`, `3 in`, `1.0` | chassis geometry |
+
+
+---
+
+## Engine hardware nodes
+
+### `crankshaft(...)` (also `crankshaft_parameter_defaults` / `parameters`)
+`throw` (crank radius = stroke/2), `flywheel_mass`, `mass`, `friction_torque`
+(crank drag), `moment_of_inertia` (total rotating inertia — the single biggest
+factor for how fast the engine revs), `position_x`, `position_y`, `tdc` (TDC
+angle offset). Add journals with `.add_rod_journal(rj)`.
+
+### `rod_journal(angle: …)`
+One crank pin: `angle` is its phase (e.g. 0°, 120°, 240°, …) — sets the
+firing order and crank layout.
+
+### `connecting_rod_parameters(...)` → `connecting_rod(params)` (also `parameters`)
+`mass`, `moment_of_inertia`, `center_of_mass`, `length` (rod length),
+`slave_throw` (offset crank for a slave rod, e.g. V engines).
+
+### `piston_parameters(...)` → `piston(params, blowby: …)` (also `parameters`)
+`mass`, `blowby` (leak rate, e.g. `k_28inH2O(0.1)`), `compression_height`
+(pin height below crown), `wrist_pin_position` / `wrist_pin_location`,
+`displacement` (valve relief volume).
+
+### `cylinder_bank_parameters(...)` → `cylinder_bank(params, angle: …)`
+`angle` (0 = inline, 90 = V), `bore`, `deck_height`, `position_x`,
+`position_y`, `display_depth` (0.5). Add cylinders with:
+
+```
+b0.add_cylinder(
+    piston: piston(piston_params, blowby: k_28inH2O(0.1)),
+    connecting_rod: connecting_rod(cr_params),
+    rod_journal: rj0,
+    intake: intake,
+    exhaust_system: exhaust0,
+    ignition_wire: wires.wire1,
+    primary_length: spacing * 5,     // exhaust primary length
+    sound_attenuation: 0.9
+)
+```
+
+Cylinder indexing in `add_cylinder` order defines the firing order (with the
+journal angles).
+
+### `cylinder_head(...)` / `generic_cylinder_head(...)` (also `cylinder_head_parameters`)
+`chamber_volume`, `intake_runner_volume`, `intake_runner_cross_section_area`,
+`exhaust_runner_volume`, `exhaust_runner_cross_section_area`,
+`intake_port_flow` / `exhaust_port_flow` (functions of valve lift in
+`units.thou` built with `.add_flow_sample(lift, k_28inH2O(cfm))`),
+`flip_display`, and a `valvetrain` (or `intake_camshaft`/`exhaust_camshaft`
+for `cylinder_head`). Attach with `b0.set_cylinder_head(head(...))`.
+
+### `camshaft_parameters(...)` → `camshaft(params)` (also `parameters`)
+`advance` (cam advance in degrees), `base_radius`, `lobe_profile` (function
+from `harmonic_cam_lobe(...)` or a library lobe profile).
+
+`harmonic_cam_lobe(duration_at_50_thou: … * units.deg, gamma: …, lift: … * units.mm, steps: …)`:
+builds a smooth cam lobe with the given duration at 0.050" lift and peak lift.
+
+### `standard_valvetrain(intake_camshaft: …, exhaust_camshaft: …)`
+Basic 2-cam valvetrain. `vtec_valvetrain(...)` adds a second cam profile that
+switches in above `min_rpm` (5800 rpm), `min_speed` (10 mph),
+`manifold_vacuum` (1 atm − 5 inHg) and `min_throttle_position` (0.3):
+`vtec_intake_camshaft`, `vtec_exhaust_camshaft`, `intake_camshaft`,
+`exhaust_camshaft`.
+
+### `function(...)` — sampled curve
+`function(step)` + `.add_sample(x, y)` / `.add_flow_sample(lift, flow)`:
+turns discrete points into a smooth lookup. Used for timing curves, port
+flow, fuel flame-speed curves.
+
+### `cylinder_friction_parameters(...)`
+`friction_k`, `breakaway_friction`, `breakaway_friction_velocity`,
+`viscous_friction_coefficient` — ring / bore friction model.
+
+## Wiring actions
+
+| Action | What it does |
+|---|---|
+| `set_engine(engine)` | sets the engine `main` simulates |
+| `set_vehicle(vehicle)` | sets the driving-sim vehicle |
+| `set_transmission(transmission)` | sets the gearbox |
+| `.add_gear(ratio)` | adds a gear to a transmission (returns the transmission) |
+| `engine.add_ignition_module(ignition_module(...))` | adds the ignition module (and wires) |
+| `crankshaft.add_rod_journal(rj)` | adds a journal |
+| `bank.add_cylinder(...)` | adds a cylinder (see above) |
+| `bank.set_cylinder_head(head)` | sets the head on a bank |
+| `ignition_module.connect_wire(wire, angle)` | wires a plug to the distributor |
+
+## Part library (ready-made parts)
+
+| File | Public nodes |
+|---|---|
+| `parts/fuels.mr` | `pump_gasoline_fuel()`, `race_gas_fuel()`, `e85_fuel()`, `methanol_fuel()` |
+| `parts/heads.mr` | `chevy_bbc_peanut_port_head`, `edelbrock_6055_rectangle_port`, `generic_small_engine_head` |
+| `parts/intakes.mr` | `chevy_bbc_stock_intake`, `performer_rpm_intake` |
+| `parts/camshafts.mr` | `chevy_454_stock_camshaft`, `comp_cams_magnum_11_450_8`, `comp_cams_magnum_11_470_8`, builders: `chevy_bbc_camshaft_builder`, `vtwin_camshaft_builder`, `vtwin90_camshaft_builder` |
+| `parts/cam_lobes.mr` | `stock_454_intake_lobe_profile`, `stock_454_exhaust_lobe_profile`, `comp_cams_magnum_11_450_8_lobe_profile`, `comp_cams_magnum_11_470_8_lobe_profile` |
+| `parts/ignition_modules.mr` | `chevy_bbc_distributor`, `chevy_sbc_distributor`, `vtwin90_distributor`, `single_cylinder_distributor` |
+
+
+---
+
+## In-game controls
+
+| Key | What it does |
+|---|---|
+| `[Q]` / `[W]` / `[E]` / `[R]` | speed control 1% / 10% / 20% / 100% (WOT); hold `[Space]` + mouse wheel for fine throttle |
+| `[S]` | starter (hold to crank) |
+| `[A]` | ignition on/off |
+| `[D]` | dynometer engage / disengage. A full pull to the redline records `<engine>_dyno.txt` next to the engine script (peaks + a row per 500 rpm) |
+| `[H]` | dyno hold on/off; `[G]` + mouse wheel sets the hold speed |
+| `[K]` | anti-lag (holds turbo spool off throttle) |
+| `[L]` | 2-step launch limiter on/off |
+| `[Page Up]` / `[Page Down]` | 2-step rpm +/− 100 rpm (`[Shift]` = ±500) — **new in v1.2.0** |
+| `[Up]` / `[Down]` | shift up / down |
+| `[T]` / `[U]`, `[Shift]`, `[Y]` | clutch disengage / engage, clutch pressed, hold `[Y]` to freeze the clutch position |
+| `[.]` (hold) | brakes |
+| `[Z]` `[X]` `[C]` `[V]` `[B]` `[N]` | volume, convolution, high-frequency gain, low-frequency noise, high-frequency noise, simulation frequency (hold `[Space]` + wheel for fine steps) |
+| `[M]` `[,]` | render layer cycle |
+| `[F1]`–`[F3]`, `[Tab]`, `[F]`, `[Insert]`, `[Escape]` | app panels / display options / menu |
+
+## Full example — sequential twin-turbo + water-meth + E85
+
+```mr
+engine engine(
+    name: "2JZ [I6] - Sequential Twin-Turbo + Water-Meth Demo",
+    starter_torque: 200 * units.lb_ft,
+    starter_speed: 500 * units.rpm,
+    redline: 6000 * units.rpm,
+    fuel: e85_fuel(),
+    sequential_turbo: sequential_turbo(
+        primary: turbocharger(
+            enabled: true,
+            max_boost: 0.45 * units.bar,
+            spool_start_rpm: 1100 * units.rpm,
+            spool_full_rpm: 2900 * units.rpm,
+            spool_time: 0.55 * units.sec,
+            decay_time: 0.80 * units.sec
+        ),
+        secondary: turbocharger(
+            enabled: true,
+            max_boost: 0.75 * units.bar,
+            spool_start_rpm: 2600 * units.rpm,
+            spool_full_rpm: 5200 * units.rpm,
+            spool_time: 1.20 * units.sec,
+            decay_time: 1.60 * units.sec,
+            external_wastegate: true,
+            boost_creep: 0.10,
+            creep_start_rpm: 4800 * units.rpm,
+            exhaust_backpressure: 0.6,
+            surge_threshold: 0.18,
+            surge_strength: 1.2
+        ),
+        transition_rpm: 4200 * units.rpm,
+        transition_width: 1200 * units.rpm,
+        pre_spool: 0.25
+    ),
+    water_meth: water_meth(
+        enabled: true,
+        start_boost: 0.45 * units.bar,
+        full_boost: 0.85 * units.bar,
+        cooling: 35.0,
+        tank_capacity: 4.0 * units.L,
+        spray_rate: 0.25 * units.L / units.minute
+    ),
+    hf_gain: 0.01,
+    noise: 1.0,
+    jitter: 0.23,
+    simulation_frequency: 10000
+)
+```
+
+The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.2.0
+
+- `sequential_turbo(...)` — sequential twin-turbo (primary + pre-spooled secondary, transition rpm & width).
+- `turbocharger(...)`: `exhaust_backpressure`, `boost_creep`, `creep_start_rpm`, `external_wastegate`, `surge_threshold`, `surge_strength`.
+- `water_meth(...)` — water-methanol injection (charge cooling + tank drain).
+- `fuel(...)`: `charge_cooling`, plus the fuel presets `pump_gasoline_fuel()`, `race_gas_fuel()`, `e85_fuel()`, `methanol_fuel()`.
+- Launch control tuning in-app: `[Page Up]` / `[Page Down]` adjust the 2-step rpm.
+- External wastegate screamer sound; surge threshold / strength controls.
+
+
+
+
+
+
+

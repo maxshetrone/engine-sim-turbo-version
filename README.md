@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.1.0** — the version string lives in
+**Current release: v1.2.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -53,6 +53,23 @@ repository).
   real drive power loss, blower whine, bypass valve.
 - **Twincharging** — `twincharged(...)` node: a blower and a turbo compounded
   in series (pressure ratios multiply) with blower bypass.
+- **Sequential twin-turbo** — `sequential_turbo(...)` node: a small primary
+  turbo for low rpm plus a big secondary that is kept pre-spooled and joins
+  around `transition_rpm` (smooth hand-off over `transition_width` while the
+  primary phases down; `pre_spool` sets how ready the secondary is).
+- **Exhaust backpressure & boost creep** — `exhaust_backpressure` (restrictive
+  turbine costs boost at high rpm), `boost_creep` + `creep_start_rpm` (the
+  wastegate runs out of flow near the top end, boost climbs past `max_boost`).
+- **Water-methanol injection** — `water_meth(...)` node: sprays above
+  `start_boost`, cools the charge by `cooling` K (denser charge = more power),
+  drains a `tank_capacity` tank at `spray_rate`.
+- **Fuel presets** — `charge_cooling` input on `fuel(...)` plus ready presets
+  `pump_gasoline_fuel()`, `race_gas_fuel()`, `e85_fuel()`, `methanol_fuel()`.
+- **Turbine/compressor extras** — `external_wastegate` (screamer pipe: loud,
+  sharp wastegate sound, halves creep), `surge_threshold` + `surge_strength`
+  for the compressor surge/flutter behaviour.
+- **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
+  rpm live in the app (100 rpm steps, hold `[Shift]` for 500).
 - **Electronic boost control (EBC)** — `boost_controller`, gain, response
   time and per-gear boost targets (`boost_gear_1` … `boost_gear_6`).
 - **Flex clutch** — `simulate_flex`, `max_clutch_flex`, `clutch_stiffness`,
@@ -75,8 +92,12 @@ repository).
   reaches the redline a report is written next to the engine script as
   `<engine>_dyno.txt`: peak torque, peak power, peak boost, max rpm and a
   table of the sweep every 500 rpm.
-- **Demo engines** — `assets/engines/turbo-mod-demos/` (01–09) plus showcase
-  engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R).
+- **Demo engines** — `assets/engines/turbo-mod-demos/` (01–10) plus showcase
+  engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R). Demo 10 shows the
+  sequential twin-turbo + water-meth + E85 setup.
+- **Script reference** — [`SCRIPT_REFERENCE.md`](SCRIPT_REFERENCE.md) documents
+  every script node / input of this version: default, what it is and what it
+  does to the engine.
 
 ## Repository layout
 
@@ -86,6 +107,7 @@ repository).
 | `scripting/`, `es/` | The engine scripting language runtime and the `.mr` library definitions |
 | `assets/engines/turbo-mod-demos/` | Demo engines for the new features |
 | `assets/engines/boxer/`, `assets/engines/kawasaki/` | Showcase engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R) |
+| `SCRIPT_REFERENCE.md` | Every script value of this version, with descriptions |
 | `patches/` | Diffs against the original 0.1.12a source, including the piranha build fix |
 | `tools/` | Helper scripts to fetch dependencies and build |
 | `README-upstream.md` | The original Engine Simulator README |
@@ -156,7 +178,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.1.0.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.2.0.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source).
 

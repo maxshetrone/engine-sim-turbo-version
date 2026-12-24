@@ -15,6 +15,30 @@ namespace es_script {
         Turbocharger *generate() const {
             Turbocharger *turbocharger = new Turbocharger;
 
+            turbocharger->initialize(buildParameters());
+            return turbocharger;
+        }
+
+        // Used by the sequential_turbo(...) node: builds this turbocharger
+        // with its stage role (1 = primary, 2 = secondary) and the stage
+        // hand-off settings filled in.
+        Turbocharger *generateSequential(
+            int role, double transitionRpm, double transitionWidth,
+            double preSpool) const
+        {
+            Turbocharger *turbocharger = new Turbocharger;
+
+            Turbocharger::Parameters params = buildParameters();
+            params.sequentialRole = role;
+            params.sequentialTransitionRpm = transitionRpm;
+            params.sequentialTransitionWidth = transitionWidth;
+            params.sequentialPreSpool = preSpool;
+
+            turbocharger->initialize(params);
+            return turbocharger;
+        }
+
+        Turbocharger::Parameters buildParameters() const {
             Turbocharger::Parameters params = m_parameters;
             params.superchargerType = 0;
             if (m_superchargerType == "roots") params.superchargerType = 1;
@@ -26,9 +50,7 @@ namespace es_script {
                 || m_superchargerType == "centri")
                 params.superchargerType = 3;
 
-            turbocharger->initialize(params);
-
-            return turbocharger;
+            return params;
         }
 
         bool isEnabled() const { return m_parameters.enabled; }
@@ -109,6 +131,12 @@ namespace es_script {
             addInput("position_x", &m_parameters.positionX);
             addInput("position_y", &m_parameters.positionY);
             addInput("visual_scale", &m_parameters.visualScale);
+            addInput("exhaust_backpressure", &m_parameters.exhaustBackpressure);
+            addInput("boost_creep", &m_parameters.boostCreep);
+            addInput("creep_start_rpm", &m_parameters.creepStartRpm);
+            addInput("external_wastegate", &m_parameters.externalWastegate);
+            addInput("surge_threshold", &m_parameters.surgeThreshold);
+            addInput("surge_strength", &m_parameters.surgeStrength);
 
             ObjectReferenceNode<TurbochargerNode>::registerInputs();
         }

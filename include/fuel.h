@@ -24,6 +24,12 @@ class Fuel {
             double maxTurbulenceEffect = 2.0;
             double maxDilutionEffect = 50.0;
             Function *turbulenceToFlameSpeedRatio = nullptr;
+
+            // Evaporative charge cooling of the fuel, in K: the fuel
+            // evaporating in the intake cools the charge (a denser charge =
+            // more power). 0 = not modeled (the default for gasoline changes
+            // nothing); E85 / methanol presets set it.
+            double chargeCooling = 0.0;
         };
 
         Fuel();
@@ -39,6 +45,7 @@ class Fuel {
         inline double getMaxBurningEfficiency() const { return m_maxBurningEfficiency; }
         inline double getMaxTurbulenceEffect() const { return m_maxTurbulenceEffect; }
         inline double getMaxDilutionEffect() const { return m_maxDilutionEffect; }
+        inline double getChargeCooling() const { return m_chargeCooling; }
 
         double flameSpeed(
             double turbulence,
@@ -62,6 +69,7 @@ class Fuel {
         double m_lowEfficiencyAttenuation;
         double m_maxTurbulenceEffect;
         double m_maxDilutionEffect;
+        double m_chargeCooling;
 
         Function *m_turbulenceToFlameSpeedRatio;
 };

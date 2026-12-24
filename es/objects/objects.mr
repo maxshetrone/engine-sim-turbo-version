@@ -34,6 +34,8 @@ public node transmission_channel => __engine_sim__transmission_channel { /* void
 public node throttle_channel => __engine_sim__throttle_channel { /* void */ }
 public node turbocharger_channel => __engine_sim__turbocharger_channel { /* void */ }
 public node twincharged_channel => __engine_sim__twincharged_channel { /* void */ }
+public node sequential_turbo_channel => __engine_sim__sequential_turbo_channel { /* void */ }
+public node water_meth_channel => __engine_sim__water_meth_channel { /* void */ }
 
 private node turbulence_to_flame_speed_ratio_default {
     alias output __out:
@@ -63,6 +65,7 @@ public node fuel => __engine_sim__fuel {
     input low_efficiency_attenuation [float]: 0.6;
     input max_turbulence_effect [float]: 2.0;
     input max_dilution_effect [float]: 10.0;
+    input charge_cooling [float]: 0.0; // K of intake charge cooling (E85 / methanol)
     alias output __out [fuel_channel];
 }
 
@@ -141,6 +144,12 @@ public node turbocharger => __engine_sim__turbocharger {
     input position_x [float]: 0.0;
     input position_y [float]: 0.0;
     input visual_scale [float]: 1.0;
+    input exhaust_backpressure [float]: 0.0;
+    input boost_creep [float]: 0.0;
+    input creep_start_rpm [float]: 4500 * units.rpm;
+    input external_wastegate [bool]: false;
+    input surge_threshold [float]: 0.20;
+    input surge_strength [float]: 1.0;
     alias output __out [turbocharger_channel];
 }
 
@@ -184,6 +193,31 @@ public node twincharged => __engine_sim__twincharged {
     alias output __out [twincharged_channel];
 }
 
+// Sequential twin-turbo: a small primary turbo makes boost from low rpm, a
+// bigger secondary is kept pre-spooled and joins around transition_rpm
+// (hand-off over transition_width rpm while the primary phases down).
+public node sequential_turbo => __engine_sim__sequential_turbo {
+    input enabled [bool]: true;
+    input primary: turbocharger(enabled: false);
+    input secondary: turbocharger(enabled: false);
+    input transition_rpm [float]: 4200 * units.rpm;
+    input transition_width [float]: 1200 * units.rpm;
+    input pre_spool [float]: 0.2;
+    alias output __out [sequential_turbo_channel];
+}
+
+// Water-methanol injection: sprays above start_boost (full flow at
+// full_boost), cools the charge by up to `cooling` K and drains the tank.
+public node water_meth => __engine_sim__water_meth {
+    input enabled [bool]: true;
+    input start_boost [float]: 0.4 * units.bar;
+    input full_boost [float]: 0.8 * units.bar;
+    input cooling [float]: 35.0;
+    input tank_capacity [float]: 4.0 * units.L;
+    input spray_rate [float]: 0.25 * units.L / units.minute;
+    alias output __out [water_meth_channel];
+}
+
 // Engine
 public node engine_parameters {
     input name: "";
@@ -208,6 +242,8 @@ private node _engine => __engine_sim__engine {
     input turbocharger [turbocharger_channel];
     input supercharger [turbocharger_channel];
     input twincharged [twincharged_channel];
+    input sequential_turbo [sequential_turbo_channel];
+    input water_meth [water_meth_channel];
 
     input simulation_frequency [float];
     input hf_gain [float];
@@ -245,6 +281,10 @@ public node engine {
         supercharger(enabled: false);
     input twincharged:
         twincharged(enabled: false);
+    input sequential_turbo:
+        sequential_turbo(enabled: false);
+    input water_meth:
+        water_meth(enabled: false);
 
     input simulation_frequency: 10000;
     input hf_gain: 0.01;
@@ -274,6 +314,8 @@ public node engine {
             turbocharger: turbocharger,
             supercharger: supercharger,
             twincharged: twincharged,
+            sequential_turbo: sequential_turbo,
+            water_meth: water_meth,
 
             simulation_frequency: simulation_frequency,
             hf_gain: hf_gain,

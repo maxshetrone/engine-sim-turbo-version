@@ -67,6 +67,17 @@ class Engine : public Part {
             // Audio: impulse-response convolution amount for the exhaust
             // signal (1.0 = the default mix, 0.0 = dry).
             double convolution = 1.0;
+
+            // Water-methanol injection (water_meth(...) node): sprays above
+            // waterMethStartBoost (full flow at waterMethFullBoost), cools
+            // the charge by up to waterMethCooling K and drains the tank at
+            // waterMethSprayRate (volume per second) while spraying.
+            bool waterMethEnabled = false;
+            double waterMethStartBoost = 0.4 * units::bar;
+            double waterMethFullBoost = 0.8 * units::bar;
+            double waterMethCooling = 35.0;
+            double waterMethTankCapacity = 4.0 * units::L;
+            double waterMethSprayRate = 0.25 * units::L / units::minute;
         };
 
     public:
@@ -158,6 +169,11 @@ class Engine : public Part {
         double getBlockTemperature() const { return m_blockTemperature; }
         double getConvolution() const { return m_convolution; }
 
+        // Water-methanol injection state: volume left in the tank (m^3) and
+        // the current spray flow (0..1 of full flow).
+        double getWaterMethRemaining() const { return m_waterMethRemaining; }
+        double getWaterMethFlow() const { return m_waterMethFlow; }
+
         virtual Simulator *createSimulator(Vehicle *vehicle, Transmission *transmission);
 
     protected:
@@ -196,6 +212,15 @@ class Engine : public Part {
         double m_heatTransferCoefficient;
         double m_blockTemperature;
         double m_convolution;
+
+        bool m_waterMethEnabled;
+        double m_waterMethStartBoost;
+        double m_waterMethFullBoost;
+        double m_waterMethCooling;
+        double m_waterMethTankCapacity;
+        double m_waterMethSprayRate;
+        double m_waterMethRemaining;
+        double m_waterMethFlow;
 
         ExhaustSystem *m_exhaustSystems;
         int m_exhaustSystemCount;

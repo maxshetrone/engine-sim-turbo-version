@@ -143,6 +143,40 @@ class Turbocharger {
             // (1.0 = the default 3 inch diameter). Does not affect
             // performance.
             double visualScale = 1.0;
+
+            // --- Sequential twin-turbo staging -----------------------------
+            // Set by the sequential_turbo(...) node; a plain turbocharger
+            // leaves these at the defaults (0 = normal turbocharger).
+            //  - 1 = primary stage (small turbo, low-rpm boost; it is phased
+            //    down as the secondary takes over)
+            //  - 2 = secondary stage (big turbo, gated on the transition rpm
+            //    and kept pre-spooled so it is ready when the gate opens)
+            int sequentialRole = 0;
+            double sequentialTransitionRpm = units::rpm(4200.0);
+            double sequentialTransitionWidth = units::rpm(1200.0);
+            double sequentialPreSpool = 0.2;
+
+            // Exhaust backpressure: how restrictive the turbine side is
+            // (0 = free-flowing exhaust, 1 = realistic, up to 2 = restrictive).
+            // A restrictive turbine costs boost at high rpm because the engine
+            // has to push the exhaust out against it.
+            double exhaustBackpressure = 0.0;
+
+            // Boost creep: the wastegate can only bypass so much at high
+            // exhaust flow, so near the top end the boost creeps above
+            // max_boost by up to this fraction (0..1). 0 = no creep.
+            double boostCreep = 0.0;
+            double creepStartRpm = units::rpm(4500.0);
+
+            // External wastegate (screamer pipe): vents to atmosphere, so the
+            // wastegate sound is much louder and sharper and the creep halves.
+            bool externalWastegate = false;
+
+            // Compressor surge tuning: surgeThreshold is the minimum spool
+            // fraction at which lifting off the throttle makes the compressor
+            // surge/flutter (default 0.20); surgeStrength scales how hard.
+            double surgeThreshold = 0.20;
+            double surgeStrength = 1.0;
         };
 
     public:
@@ -170,6 +204,12 @@ class Turbocharger {
 
         // Boost pressure above ambient, in Pa
         double getBoost() const { return m_boost; }
+
+        // Boost creep currently added on top of max_boost (fraction, 0 = none)
+        double getCreep() const { return m_creep; }
+
+        // Modeled turbine inlet (exhaust back) pressure in Pa
+        double getTurbinePressure() const { return m_turbinePressure; }
 
         // Turbo shaft angular velocity in rad/s and the integrated shaft angle
         double getShaftSpeed() const { return m_shaftSpeed; }
@@ -203,6 +243,8 @@ class Turbocharger {
         double m_bypass;
         double m_gearTrim;
         bool m_antiLagActive;
+        double m_creep;
+        double m_turbinePressure;
 };
 
 #endif /* ATG_ENGINE_SIM_TURBOCHARGER_H */

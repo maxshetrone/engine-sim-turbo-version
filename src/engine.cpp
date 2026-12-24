@@ -51,6 +51,15 @@ Engine::Engine() {
     m_heatTransferCoefficient = 100.0;
     m_blockTemperature = units::celcius(90.0);
     m_convolution = 1.0;
+
+    m_waterMethEnabled = false;
+    m_waterMethStartBoost = 0.4 * units::bar;
+    m_waterMethFullBoost = 0.8 * units::bar;
+    m_waterMethCooling = 35.0;
+    m_waterMethTankCapacity = 4.0 * units::L;
+    m_waterMethSprayRate = 0.25 * units::L / units::minute;
+    m_waterMethRemaining = 0.0;
+    m_waterMethFlow = 0.0;
 }
 
 Engine::~Engine() {
@@ -91,6 +100,15 @@ void Engine::initialize(const Parameters &params) {
     m_convolution = params.convolution;
     m_twincharged = params.twincharged;
     m_gear = -1;
+
+    m_waterMethEnabled = params.waterMethEnabled;
+    m_waterMethStartBoost = params.waterMethStartBoost;
+    m_waterMethFullBoost = params.waterMethFullBoost;
+    m_waterMethCooling = params.waterMethCooling;
+    m_waterMethTankCapacity = params.waterMethTankCapacity;
+    m_waterMethSprayRate = params.waterMethSprayRate;
+    m_waterMethRemaining = params.waterMethTankCapacity;
+    m_waterMethFlow = 0.0;
 
     m_crankshafts = new Crankshaft[m_crankshaftCount];
     m_cylinderBanks = new CylinderBank[m_cylinderBankCount];
@@ -416,6 +434,35 @@ void Engine::updateTurbochargers(double dt) {
             chargeTemperature = temperatureWeightedSum / temperatureWeightSum;
         }
     }
+
+    // ---- Water-methanol injection ----------------------------------------
+    // Sprays above waterMethStartBoost (full flow at waterMethFullBoost):
+    // the evaporating mix cools the charge (denser air -> more power) and
+    // the tank drains while it sprays.
+    {
+        double sprayTarget = 0.0;
+        const double boost = chargePressure - ambientPressure;
+        if (m_waterMethEnabled && m_waterMethRemaining > 0.0
+            && m_waterMethFullBoost > m_waterMethStartBoost)
+        {
+            double r = (boost - m_waterMethStartBoost)
+                / (m_waterMethFullBoost - m_waterMethStartBoost);
+            sprayTarget = std::fmin(1.0, std::fmax(0.0, r));
+        }
+
+        const double tau = 0.15;
+        m_waterMethFlow += (sprayTarget - m_waterMethFlow) * (dt / (tau + dt));
+        if (m_waterMethFlow > 0.001 && m_waterMethRemaining > 0.0) {
+            m_waterMethRemaining -= m_waterMethSprayRate * m_waterMethFlow * dt;
+            if (m_waterMethRemaining < 0.0) m_waterMethRemaining = 0.0;
+        }
+        chargeTemperature -= m_waterMethCooling * m_waterMethFlow;
+    }
+
+    // ---- Fuel evaporative charge cooling ---------------------------------
+    // E85 / methanol soak up heat when they evaporate in the intake.
+    chargeTemperature -= m_fuel.getChargeCooling();
+    chargeTemperature = std::fmax(chargeTemperature, 120.0);
 
     for (int i = 0; i < m_intakeCount; ++i) {
         m_intakes[i].m_chargePressure = chargePressure;

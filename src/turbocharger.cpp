@@ -15,6 +15,8 @@ Turbocharger::Turbocharger() {
     m_bypass = 0.0;
     m_gearTrim = 1.0;
     m_antiLagActive = false;
+    m_creep = 0.0;
+    m_turbinePressure = 0.0;
 }
 
 Turbocharger::~Turbocharger() {
@@ -33,6 +35,8 @@ void Turbocharger::initialize(const Parameters &params) {
     m_bypass = 0.0;
     m_gearTrim = 1.0;
     m_antiLagActive = false;
+    m_creep = 0.0;
+    m_turbinePressure = 0.0;
 }
 
 void Turbocharger::update(double dt, double engineRpm, double throttle, int gear) {
@@ -143,6 +147,30 @@ void Turbocharger::update(double dt, double engineRpm, double throttle, int gear
             target = (engineRpm - startRpm) / (fullRpm - startRpm);
             target = std::min(1.0, std::max(0.0, target));
 
+            // Sequential staging: the secondary stage (role 2) is kept
+            // pre-spooled so that it is ready when the gate opens at the
+            // transition rpm; the primary (role 1) starts phasing down at
+            // the transition so the hand-off feels like a real sequential.
+            if (m_parameters.sequentialRole == 2) {
+                const double transition =
+                    units::toRpm(m_parameters.sequentialTransitionRpm);
+                if (engineRpm > 0.5 * transition) {
+                    const double pre = std::fmin(1.0,
+                        std::fmax(0.0, m_parameters.sequentialPreSpool));
+                    target = std::max(target, pre);
+                }
+            }
+            else if (m_parameters.sequentialRole == 1) {
+                const double transition =
+                    units::toRpm(m_parameters.sequentialTransitionRpm);
+                const double width = std::fmax(1.0,
+                    units::toRpm(m_parameters.sequentialTransitionWidth));
+                double r = (engineRpm - transition) / width;
+                r = std::fmin(1.0, std::fmax(0.0, r));
+                const double gate = r * r * (3.0 - 2.0 * r);
+                target *= (1.0 - 0.5 * gate);
+            }
+
             // Top-end flow limit: a small turbine / compressor cannot
             // support full boost, so the rpm ramp tops out at `capacity`.
             target = std::min(target, capacity);
@@ -183,7 +211,60 @@ void Turbocharger::update(double dt, double engineRpm, double throttle, int gear
         m_spool = std::min(1.0, std::max(0.0, m_spool));
     }
 
-    m_boost = m_parameters.maxBoost * m_spool;
+    // ---- Sequential secondary gate ---------------------------------------
+    // The secondary stage only feeds the intake once the engine reaches the
+    // transition rpm (smoothstep over the transition width).
+    double sequentialGate = 1.0;
+    if (m_parameters.sequentialRole == 2) {
+        const double transition =
+            units::toRpm(m_parameters.sequentialTransitionRpm);
+        const double width = std::fmax(1.0,
+            units::toRpm(m_parameters.sequentialTransitionWidth));
+        double r = (engineRpm - transition) / width;
+        r = std::fmin(1.0, std::fmax(0.0, r));
+        sequentialGate = r * r * (3.0 - 2.0 * r);
+    }
+
+    // ---- Exhaust backpressure --------------------------------------------
+    // Turbine inlet pressure grows with exhaust flow (engine speed). A
+    // restrictive turbine makes the engine pump the exhaust out against it,
+    // which costs boost at high rpm.
+    const double flowRpm =
+        std::fmax(500.0, units::toRpm(m_parameters.spoolFullRpm));
+    const double rpmNorm = std::fmin(2.0, std::fmax(0.0, engineRpm / flowRpm));
+    const double backpressure =
+        std::fmin(2.0, std::fmax(0.0, m_parameters.exhaustBackpressure));
+    const double backpressureLoss =
+        std::fmin(0.35, 0.05 * backpressure * rpmNorm * rpmNorm);
+
+    // ---- Boost creep ------------------------------------------------------
+    // Above creep_start_rpm the wastegate runs out of bypass flow, so the
+    // boost climbs past max_boost toward (1 + boost_creep) * max_boost. A
+    // screamer pipe (external wastegate) vents freely and halves the creep.
+    double creep = 0.0;
+    {
+        const double creepAmount =
+            std::fmin(1.0, std::fmax(0.0, m_parameters.boostCreep));
+        if (creepAmount > 0.0) {
+            const double startRpm = units::toRpm(m_parameters.creepStartRpm);
+            const double endRpm = std::fmax(flowRpm, startRpm + 1000.0);
+            if (engineRpm > startRpm && endRpm > startRpm) {
+                double r = (engineRpm - startRpm) / (endRpm - startRpm);
+                r = std::fmin(1.0, std::fmax(0.0, r));
+                creep = creepAmount * r * r
+                    * (m_parameters.externalWastegate ? 0.5 : 1.0);
+            }
+        }
+    }
+    m_creep = creep;
+
+    m_turbinePressure = m_parameters.ambientPressure
+        + backpressure * (0.6 * m_parameters.maxBoost * m_spool
+            + 0.25 * m_parameters.ambientPressure * rpmNorm * rpmNorm);
+
+    m_boost = m_parameters.maxBoost * m_spool * sequentialGate
+        * (1.0 + creep) * (1.0 - backpressureLoss);
+
     m_shaftSpeed = m_parameters.maxShaftSpeed
         * ((m_parameters.superchargerType > 0) ? shaftDrive : m_spool);
 

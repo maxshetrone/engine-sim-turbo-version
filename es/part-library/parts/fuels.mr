@@ -1,0 +1,74 @@
+private import "engine_sim.mr"
+
+units units()
+
+// Fuel presets.
+//
+// A fuel is a `fuel(...)` block with its own chemistry: molecular mass,
+// energy density, density, stoichiometric air/fuel ratio (molecular_afr) and
+// burning efficiency. The extra `charge_cooling` input (K) models how much
+// the evaporating fuel cools the intake charge: E85 and methanol soak up
+// much more heat than gasoline, so the charge is denser and makes a little
+// extra power (and they tolerate more boost).
+//
+// Usage:  fuel: e85_fuel()   inside the engine(...) block (or an
+// engine_parameters `fuel:` input).
+
+// Regular pump gasoline (91 octane) - the stock fuel values.
+public node pump_gasoline_fuel {
+    alias output __out:
+        fuel(
+            name: "Pump Gasoline (91 octane)",
+            molecular_mass: 100.0 * units.g,
+            energy_density: 48.1 * units.kJ / units.g,
+            density: 0.755 * units.kg / units.L,
+            molecular_afr: 12.5,
+            max_burning_efficiency: 0.8,
+            charge_cooling: 0.0
+        );
+}
+
+// Race gasoline (100+ octane): a touch more energy density and a cleaner
+// burn than pump gas, and only a small evaporative cooling effect.
+public node race_gas_fuel {
+    alias output __out:
+        fuel(
+            name: "Race Gas (100 octane)",
+            molecular_mass: 96.0 * units.g,
+            energy_density: 48.6 * units.kJ / units.g,
+            density: 0.750 * units.kg / units.L,
+            molecular_afr: 12.2,
+            max_burning_efficiency: 0.92,
+            charge_cooling: 3.0
+        );
+}
+
+// E85 (85% ethanol): less energy per gram, but a much richer stoichiometric
+// AFR and strong evaporative charge cooling (about 12 K).
+public node e85_fuel {
+    alias output __out:
+        fuel(
+            name: "E85 (85% ethanol)",
+            molecular_mass: 85.0 * units.g,
+            energy_density: 33.2 * units.kJ / units.g,
+            density: 0.785 * units.kg / units.L,
+            molecular_afr: 8.3,
+            max_burning_efficiency: 0.9,
+            charge_cooling: 12.0
+        );
+}
+
+// Methanol (M100): the strongest charge cooling of the three (about 25 K)
+// and a clean, high-efficiency burn, at the cost of a lot of fuel flow.
+public node methanol_fuel {
+    alias output __out:
+        fuel(
+            name: "Methanol (M100)",
+            molecular_mass: 32.0 * units.g,
+            energy_density: 19.9 * units.kJ / units.g,
+            density: 0.792 * units.kg / units.L,
+            molecular_afr: 5.5,
+            max_burning_efficiency: 1.0,
+            charge_cooling: 25.0
+        );
+}

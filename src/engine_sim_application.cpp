@@ -40,7 +40,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.1.0";
+std::string EngineSimApplication::s_buildVersion = "1.2.0";
 
 EngineSimApplication::EngineSimApplication() {
     m_assetPath = "";
@@ -1225,6 +1225,25 @@ void EngineSimApplication::processEngineInput() {
             ignition->m_twoStepActive = !ignition->m_twoStepActive;
             m_infoCluster->setLogMessage(ignition->m_twoStepActive
                 ? "2-STEP ENABLED" : "2-STEP DISABLED");
+        }
+    }
+
+    // Launch control tuning: [Page Up] / [Page Down] raise / lower the
+    // 2-step launch rpm (hold [Shift] for 500 rpm steps, otherwise 100).
+    if (m_iceEngine != nullptr) {
+        const bool twoStepUp = m_engine.ProcessKeyDown(ysKey::Code::PageUp);
+        const bool twoStepDown = m_engine.ProcessKeyDown(ysKey::Code::PageDown);
+        if (twoStepUp || twoStepDown) {
+            IgnitionModule *ignition = m_iceEngine->getIgnitionModule();
+            const double step = m_engine.IsKeyDown(ysKey::Code::Shift)
+                ? units::rpm(500.0) : units::rpm(100.0);
+            double twoStepRpm = units::toRpm(ignition->getTwoStepRpm())
+                + (twoStepUp ? step : -step);
+            twoStepRpm = clamp(twoStepRpm, 500.0,
+                units::toRpm(m_iceEngine->getRedline()));
+            ignition->setTwoStepRpm(units::rpm(twoStepRpm));
+            m_infoCluster->setLogMessage(
+                "2-STEP RPM SET TO " + std::to_string((int)twoStepRpm));
         }
     }
 

@@ -739,6 +739,9 @@ void PistonEngineSimulator::writeToSynthesizer() {
         channel.surgeFrequency = (float)p.surgeFrequency;
         channel.surgeDecayTime = (float)p.surgeDecayTime;
         channel.surgeMinSpeed = (float)p.surgeSoundMinSpeed;
+        channel.wastegateExternal = p.externalWastegate ? 1.0f : 0.0f;
+        channel.surgeThreshold = (float)p.surgeThreshold;
+        channel.surgeStrength = (float)p.surgeStrength;
     }
 
     synthesizer().setTurboAudio(turboChannels, turboCount);

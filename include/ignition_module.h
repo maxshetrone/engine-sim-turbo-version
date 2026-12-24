@@ -47,6 +47,7 @@ class IgnitionModule : public Part {
         bool m_twoStepActive = false;
 
         double getTwoStepRpm() const { return m_twoStepRpm; }
+        void setTwoStepRpm(double rpm) { m_twoStepRpm = rpm; }
 
     protected:
         SparkPlug *getPlug(int i);

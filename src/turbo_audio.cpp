@@ -162,7 +162,11 @@ float TurboAudioSynthesizer::fast_f() {
 
         // --- Surge flutter: throttle shut at boost ("stutututu") ---
         {
-            const bool surgeCondition = (throttle < 0.12f && spool > 0.20f);
+            const float surgeThreshold =
+                std::fmin(0.95f, std::fmax(0.0f, p.surgeThreshold));
+            const float surgeStrength =
+                std::fmax(0.0f, p.surgeStrength);
+            const bool surgeCondition = (throttle < 0.12f && spool > surgeThreshold);
             const std::vector<float> &surgeSample = m_samples[SampleSlotSurge][c];
 
             if (!surgeSample.empty()) {
@@ -185,7 +189,7 @@ float TurboAudioSynthesizer::fast_f() {
                 const double sampleCount = (double)surgeSample.size();
                 if (s.surgePlayPosition >= 0.0) {
                     const bool stopRequested =
-                        !surgeCondition && (throttle > 0.30f || spool < 0.20f);
+                        !surgeCondition && (throttle > 0.30f || spool < surgeThreshold);
                     if (stopRequested) {
                         s.surgeFade -= dt / 0.03f;
                         if (s.surgeFade <= 0.0f) {
@@ -203,7 +207,7 @@ float TurboAudioSynthesizer::fast_f() {
                             surgeSample[i0] * (1.0f - f) + surgeSample[i1] * f;
 
                         channelSignal += sample * p.surgeVolume * p.flutterVolume
-                            * s.surgeFade * 700000.0f;
+                            * surgeStrength * s.surgeFade * 700000.0f;
 
                         s.surgePlayPosition += (double)s.surgePlayRate;
                         if (s.surgePlayPosition >= sampleCount) {
@@ -254,7 +258,7 @@ float TurboAudioSynthesizer::fast_f() {
 
                     channelSignal += s.surgeBand * pulseEnvelope * s.surgePulseGain
                         * s.surgeEnvelope * p.surgeVolume * p.flutterVolume
-                        * 1050000.0f;
+                        * surgeStrength * 1050000.0f;
                 }
             }
         }
@@ -295,10 +299,19 @@ float TurboAudioSynthesizer::fast_f() {
         }
 
         // --- Wastegate bleed at full boost ---
+        // Internal gate: a soft muffled hiss at full boost. External gate
+        // (screamer pipe): starts earlier, much louder and bright (hiss).
         {
-            const float wastegateTarget = std::pow(spool, 8.0f);
+            const bool externalGate = (p.wastegateExternal > 0.5f);
+            const float wastegateTarget = std::pow(spool, externalGate ? 4.0f : 8.0f);
             s.wastegateEnvelope += (wastegateTarget - s.wastegateEnvelope) * (dt / (0.03f + dt));
-            channelSignal += noise * p.wastegateVolume * s.wastegateEnvelope * 100000.0f;
+            if (externalGate) {
+                channelSignal += hiss * p.wastegateVolume * 6.0f
+                    * s.wastegateEnvelope * 100000.0f;
+            }
+            else {
+                channelSignal += noise * p.wastegateVolume * s.wastegateEnvelope * 100000.0f;
+            }
         }
 
         s.previousThrottle = throttle;

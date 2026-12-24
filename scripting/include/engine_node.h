@@ -11,6 +11,8 @@
 #include "throttle_nodes.h"
 #include "turbocharger_node.h"
 #include "twincharged_node.h"
+#include "sequential_turbo_node.h"
+#include "water_meth_node.h"
 
 #include "engine_sim.h"
 
@@ -79,6 +81,24 @@ namespace es_script {
                 parameters.turbochargers[parameters.turbochargerCount++] =
                     m_twincharged->generateTurbocharger();
                 parameters.twincharged = true;
+            }
+            if (m_sequentialTurbo != nullptr && m_sequentialTurbo->isEnabled()
+                && parameters.turbochargerCount + 2 <= Engine::MaxTurbochargers)
+            {
+                // Sequential twin-turbo: a small primary stage plus a big
+                // secondary that joins at the transition rpm.
+                parameters.turbochargers[parameters.turbochargerCount++] =
+                    m_sequentialTurbo->generatePrimary();
+                parameters.turbochargers[parameters.turbochargerCount++] =
+                    m_sequentialTurbo->generateSecondary();
+            }
+            if (m_waterMeth != nullptr && m_waterMeth->isEnabled()) {
+                parameters.waterMethEnabled = true;
+                parameters.waterMethStartBoost = m_waterMeth->getStartBoost();
+                parameters.waterMethFullBoost = m_waterMeth->getFullBoost();
+                parameters.waterMethCooling = m_waterMeth->getCooling();
+                parameters.waterMethTankCapacity = m_waterMeth->getTankCapacity();
+                parameters.waterMethSprayRate = m_waterMeth->getSprayRate();
             }
             engine->initialize(parameters);
 
@@ -201,6 +221,8 @@ namespace es_script {
             addInput("turbocharger", &m_turbocharger, InputTarget::Type::Object);
             addInput("supercharger", &m_supercharger, InputTarget::Type::Object);
             addInput("twincharged", &m_twincharged, InputTarget::Type::Object);
+            addInput("sequential_turbo", &m_sequentialTurbo, InputTarget::Type::Object);
+            addInput("water_meth", &m_waterMeth, InputTarget::Type::Object);
             addInput("simulation_frequency", &m_parameters.initialSimulationFrequency);
             addInput("hf_gain", &m_parameters.initialHighFrequencyGain);
             addInput("jitter", &m_parameters.initialJitter);
@@ -242,6 +264,8 @@ namespace es_script {
         std::vector<TurbochargerNode *> m_turbochargers;
         TurbochargerNode *m_supercharger = nullptr;
         TwinchargedNode *m_twincharged = nullptr;
+        SequentialTurboNode *m_sequentialTurbo = nullptr;
+        WaterMethNode *m_waterMeth = nullptr;
         IgnitionModuleNode *m_ignitionModule = nullptr;
         FuelNode *m_fuel = nullptr;
 

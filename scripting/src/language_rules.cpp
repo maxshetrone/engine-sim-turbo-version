@@ -16,6 +16,8 @@
 #include "../include/turbocharger_node.h"
 #include "../include/supercharger_node.h"
 #include "../include/twincharged_node.h"
+#include "../include/sequential_turbo_node.h"
+#include "../include/water_meth_node.h"
 
 es_script::LanguageRules::LanguageRules() {
     /* void */
@@ -81,6 +83,10 @@ void es_script::LanguageRules::registerBuiltinNodeTypes() {
         "__engine_sim__turbocharger_channel", &es_script::ObjectChannel::TurbochargerChannel);
     registerBuiltinType<piranha::ChannelNode>(
         "__engine_sim__twincharged_channel", &es_script::ObjectChannel::TwinchargedChannel);
+    registerBuiltinType<piranha::ChannelNode>(
+        "__engine_sim__sequential_turbo_channel", &es_script::ObjectChannel::SequentialTurboChannel);
+    registerBuiltinType<piranha::ChannelNode>(
+        "__engine_sim__water_meth_channel", &es_script::ObjectChannel::WaterMethChannel);
 
     // Literals
     registerBuiltinType<piranha::DefaultLiteralFloatNode>(
@@ -181,6 +187,8 @@ void es_script::LanguageRules::registerBuiltinNodeTypes() {
     registerBuiltinType<TurbochargerNode>("__engine_sim__turbocharger");
     registerBuiltinType<SuperchargerNode>("__engine_sim__supercharger");
     registerBuiltinType<TwinchargedNode>("__engine_sim__twincharged");
+    registerBuiltinType<SequentialTurboNode>("__engine_sim__sequential_turbo");
+    registerBuiltinType<WaterMethNode>("__engine_sim__water_meth");
 
     // String operations
     registerBuiltinType<piranha::OperationNodeSpecialized<

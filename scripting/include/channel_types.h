@@ -27,6 +27,8 @@ namespace es_script {
         static const piranha::ChannelType ThrottleChannel;
         static const piranha::ChannelType TurbochargerChannel;
         static const piranha::ChannelType TwinchargedChannel;
+        static const piranha::ChannelType SequentialTurboChannel;
+        static const piranha::ChannelType WaterMethChannel;
     };
 
     template <typename Type>
@@ -64,6 +66,8 @@ namespace es_script {
     ASSIGN_CHANNEL_TYPE(TurbochargerNode, TurbochargerChannel);
     ASSIGN_CHANNEL_TYPE(SuperchargerNode, TurbochargerChannel);
     ASSIGN_CHANNEL_TYPE(TwinchargedNode, TwinchargedChannel);
+    ASSIGN_CHANNEL_TYPE(SequentialTurboNode, SequentialTurboChannel);
+    ASSIGN_CHANNEL_TYPE(WaterMethNode, WaterMethChannel);
 
 } /* namespace es_script */
 

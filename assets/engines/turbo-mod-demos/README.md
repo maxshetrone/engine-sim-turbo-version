@@ -15,6 +15,7 @@ spool-up / whine).
 | `06_merlin_centrifugal.mr` | Merlin V12 | Centrifugal supercharger — instant boost that grows with rpm² | `supercharger: supercharger(type: "centrifugal", ...)` |
 | `07_twincharged_v6.mr` | Generic 60° V6 | Twincharged — belt blower + turbo in series, blower bypass valve, electronic boost control, flex clutch | `twincharged: twincharged(supercharger: ..., turbocharger: ...)` |
 | `08_vehicle_dynamics.mr` | Generic 60° V6 | Vehicle dynamics — driveline flex, brakes (+ Cosmospeed grip inputs, not simulated) | `vehicle(simulate_flex: true, stiffness: 40, ...)` |
+| `10_sequential_turbo_water_meth.mr` | 2JZ inline-6 | Sequential twin-turbo (primary + pre-spooled secondary, transition rpm), water-methanol injection, E85 fuel, external wastegate screamer, boost creep, exhaust backpressure, surge tuning | `sequential_turbo: sequential_turbo(...)`, `water_meth: water_meth(...)`, `fuel: e85_fuel()` |
 | `09_thermal_and_exhaust.mr` | Generic 60° V6 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
 
 Superchargers are belt-driven: no spool lag (boost follows rpm instantly).
@@ -111,7 +112,27 @@ loses less heat and makes more power; a higher coefficient loses more.
   how much of that is fresh air with oxygen (0 = inert gas only, 1 = air).
   Oxygen in the exhaust enables afterfire/burble behaviour.
 
-The 08 demo shows the vehicle pack and the 09 demo the thermal/audio inputs.
+**v1.2.0 — sequential twin-turbo, water-meth, fuels, creep:**
+
+- `sequential_turbo(...)` (`engine(...)` input): `primary` + `secondary`
+  turbos, `transition_rpm` / `transition_width` (hand-off), `pre_spool`
+  (how ready the secondary is kept). Each stage is a normal `turbocharger(...)`.
+- `turbocharger(...)`: `exhaust_backpressure` (0 = free exhaust, 1 = realistic,
+  costs boost at high rpm), `boost_creep` + `creep_start_rpm` (boost climbs
+  above `max_boost` when the wastegate runs out of flow), `external_wastegate`
+  (screamer pipe: loud sharp wastegate sound, halves creep), `surge_threshold`
+  and `surge_strength` (surge/flutter tuning).
+- `water_meth(...)` (`engine(...)` input): `start_boost`, `full_boost`,
+  `cooling` (K of charge cooling at full flow), `tank_capacity`, `spray_rate`.
+  Cools the charge above the boost threshold and drains the tank.
+- Fuels: `fuel(...)` gained `charge_cooling`; presets in
+  `es/part-library/parts/fuels.mr`: `pump_gasoline_fuel()`, `race_gas_fuel()`,
+  `e85_fuel()`, `methanol_fuel()` — use as `fuel: e85_fuel()`.
+- Launch control: `[Page Up]` / `[Page Down]` adjust the 2-step rpm live
+  (100 rpm steps, `[Shift]` = 500).
+
+The 10 demo shows all of these on the 2JZ inline-6. The 08 demo shows the
+vehicle pack and the 09 demo the thermal/audio inputs.
 
 Load one with the LOAD ENGINE button, or point `main.mr` at it.
 
