@@ -46,6 +46,7 @@ class DrivelineConstraint : public atg_scs::Constraint {
             m_twistAngle = 0.0;
             m_locked = false;
             m_slipping = false;
+            m_slipSpeed = 0.0;
         }
 
         // Current twist of the driveline, in radians.
@@ -59,6 +60,11 @@ class DrivelineConstraint : public atg_scs::Constraint {
         // frame (N*m); DBL_MAX when no limit applies (no vehicle / neutral).
         double getGripTorque() const { return m_gripTorque; }
 
+        // Slip speed of the tires: driveline minus car angular velocity, in
+        // the driveline frame (rad/s). > 0 while the wheels spin. Used by the
+        // simulator's traction control to size the torque cut.
+        double getSlipSpeed() const { return m_slipSpeed; }
+
     protected:
         // Tire grip torque limit in the driveline frame. Returns DBL_MAX
         // when the vehicle body has no valid reflected inertia (e.g. in
@@ -71,6 +77,7 @@ class DrivelineConstraint : public atg_scs::Constraint {
         bool m_locked;
         bool m_slipping;
         double m_gripTorque;
+        double m_slipSpeed = 0.0;
 };
 
 // Force generator for the drivetrain flex spring (vehicle simulate_flex):

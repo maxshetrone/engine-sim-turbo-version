@@ -7,6 +7,19 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.4.1 — 2026-12-24
+
+### Changed
+- **Traction control no longer touches the throttle.** It used to ease the
+  throttle plate closed while the tires spun; now it cuts engine torque by
+  dropping sparks instead (up to `traction_control` of them, sized by the
+  slip speed), so the throttle stays exactly where you put it — full
+  throttle stays full throttle, like a real car's traction control.
+- `DrivelineConstraint` exposes the tire slip speed (`getSlipSpeed()`,
+  rad/s) so the traction control can size its cut; the harness traction
+  control check now also reports the max slip speed and the throttle during
+  the launch (0.00 = WOT held).
+
 ## v1.4.0 — 2026-12-24
 
 ### Added

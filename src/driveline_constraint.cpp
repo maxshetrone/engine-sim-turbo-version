@@ -66,6 +66,7 @@ void DrivelineConstraint::applySpring(atg_scs::SystemState *system) {
 
     const double dt = std::fmax(0.0, system->dt);
     const double omegaRel = system->v_theta[iDl] - system->v_theta[iV];
+    m_slipSpeed = omegaRel;
 
     m_twistAngle += omegaRel * dt;
 
@@ -164,6 +165,7 @@ void DrivelineConstraint::calculate(
                     slipSpeed = state->v_theta[iDl] - state->v_theta[iV];
                 }
             }
+            m_slipSpeed = slipSpeed;
 
             if (!m_slipping) {
                 if (appliedTorque >= gripStatic * 0.98) {

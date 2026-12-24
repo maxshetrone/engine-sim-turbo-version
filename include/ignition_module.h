@@ -52,6 +52,11 @@ class IgnitionModule : public Part {
         bool m_boostCut = false;
         double m_knockCut = 0.0;
 
+        // Traction control (set by the engine every update): fraction
+        // (0..1) of sparks dropped while the tires spin. Cuts power without
+        // touching the throttle plate.
+        double m_tractionCut = 0.0;
+
         double getTwoStepRpm() const { return m_twoStepRpm; }
         void setTwoStepRpm(double rpm) { m_twoStepRpm = rpm; }
 

@@ -91,8 +91,10 @@ wind-up and a softer clutch feel; the disc locks once the twist hits
   the car through the current gear): push harder than the static grip and
   the tires spin on the dynamic grip (wheelspin, v1.4.0). `traction_control`
   (0..1) is the traction control strength: while the tires spin the
-  simulator eases the throttle closed by that fraction (0.5 = half,
-  1.0 = full). Adjust live with `[Left]` / `[Right]`.
+  simulator cuts engine torque by dropping that fraction of the sparks
+  (0.5 = half, 1.0 = full) - the throttle plate is not touched, full
+  throttle stays full throttle (v1.4.1). Adjust live with `[Left]` /
+  `[Right]`.
   `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` are
   accepted for compatibility with stock 0.1.14a scripts (weight transfer is
   not simulated - the normal load is m g).

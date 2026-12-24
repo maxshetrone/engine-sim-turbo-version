@@ -156,8 +156,9 @@ class Engine : public Part {
         }
         bool getConsequencesEnabled() const { return m_consequencesEnabled; }
 
-        // Traction control: throttle cut [0, 1] applied by the simulator
-        // while the tires are spinning (0 = none, 1 = full lift).
+        // Traction control: spark cut [0, 1] applied by the simulator while
+        // the tires are spinning (0 = none, 1 = all sparks dropped). The
+        // throttle plate is not touched - full throttle stays full throttle.
         void setTractionCut(double cut) { m_tractionCut = cut; }
         double getTractionCut() const { return m_tractionCut; }
 

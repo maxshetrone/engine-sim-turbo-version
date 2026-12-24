@@ -784,6 +784,7 @@ int main() {
         engine->setSpeedControl(1.0);
         int slipFrames = 0;
         double maxTwist = 0.0;
+        double maxSlipSpeed = 0.0;
         for (int frame = 0; frame < 60 * 2; ++frame) {
             sim->startFrame(dt);
             while (sim->simulateStep()) { }
@@ -791,10 +792,12 @@ int main() {
 
             if (driveline->isSlipping()) ++slipFrames;
             maxTwist = std::fmax(maxTwist, std::fabs(driveline->getTwistAngle()));
+            maxSlipSpeed = std::fmax(maxSlipSpeed,
+                std::fabs(driveline->getSlipSpeed()));
         }
-        printf("traction check (1st, WOT launch): wheelspin %d/120 frames, speed %.1f km/h, max driveline twist %.2f deg\n",
+        printf("traction check (1st, WOT launch): wheelspin %d/120 frames, speed %.1f km/h, max driveline twist %.2f deg, max slip speed %.1f rad/s\n",
             slipFrames, sim->getVehicle()->getSpeed() * 3.6,
-            maxTwist * 180.0 / 3.14159265358979323846);
+            maxTwist * 180.0 / 3.14159265358979323846, maxSlipSpeed);
 
         trans->setClutchPressure(0.0);
         engine->setSpeedControl(0.0);
@@ -818,15 +821,19 @@ int main() {
         trans->setClutchPressure(1.0);
         engine->setSpeedControl(1.0);
         int slipFrames = 0;
+        double maxSlipSpeed = 0.0;
         for (int frame = 0; frame < 60 * 2; ++frame) {
             sim->startFrame(dt);
             while (sim->simulateStep()) { }
             sim->endFrame();
 
             if (driveline->isSlipping()) ++slipFrames;
+            maxSlipSpeed = std::fmax(maxSlipSpeed,
+                std::fabs(driveline->getSlipSpeed()));
         }
-        printf("traction control check (1st, WOT launch, TC 1.0): wheelspin %d/120 frames, speed %.1f km/h\n",
-            slipFrames, sim->getVehicle()->getSpeed() * 3.6);
+        printf("traction control check (1st, WOT launch, TC 1.0): wheelspin %d/120 frames, speed %.1f km/h, max slip speed %.1f rad/s, throttle %.2f (0 = WOT)\n",
+            slipFrames, sim->getVehicle()->getSpeed() * 3.6, maxSlipSpeed,
+            engine->getThrottle());
 
         sim->getVehicle()->setTractionControl(0.0);
         trans->setClutchPressure(0.0);

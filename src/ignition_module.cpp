@@ -64,11 +64,14 @@ void IgnitionModule::update(double dt) {
             const double r0 = m_lastCrankshaftAngle;
             double r1 = cycleAngle;
 
-            // Knock: drop a fraction of the sparks (stutter + power loss).
+            // Knock + traction control: drop a fraction of the sparks
+            // (stutter + power loss). Traction control works this way so the
+            // throttle plate is left alone (full throttle stays full).
             bool fires = m_plugs[i].enabled;
-            if (m_knockCut > 0.0) {
+            const double sparkCut = std::fmin(1.0, m_knockCut + m_tractionCut);
+            if (sparkCut > 0.0) {
                 ++m_sparkCounter;
-                if ((m_sparkCounter % 100) < (int)(m_knockCut * 100.0)) {
+                if ((m_sparkCounter % 100) < (int)(sparkCut * 100.0)) {
                     fires = false;
                 }
             }

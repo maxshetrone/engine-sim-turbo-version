@@ -362,12 +362,11 @@ double Engine::getIntakeFlowRate() const {
 void Engine::update(double dt) {
     m_throttle->update(dt, this);
 
-    if (m_tractionCut > 0.0) {
-        // Traction control: eases the throttle plate toward closed (through
-        // setThrottle so the intakes see the cut too).
-        setThrottle(std::fmin(1.0,
-            m_throttleValue + (1.0 - m_throttleValue) * m_tractionCut));
-    }
+    // Traction control cuts power by dropping sparks, not by touching the
+    // throttle: the plate stays wherever the driver asks for it (full
+    // throttle stays full throttle, like a real car's TC).
+    m_ignitionModule.m_tractionCut =
+        std::fmin(1.0, std::fmax(0.0, m_tractionCut));
 
     updateTurbochargers(dt);
 }

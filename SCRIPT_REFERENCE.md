@@ -441,7 +441,7 @@ heads take `intake:` references (see the demo engines).
 | `stiffness`, `damping`, `max_flex`, `limit_flex`, `simulate_flex` | `50 lb-ft/deg`, `1.0`, `30 deg`, `true`, `false` | driveline flex |
 | `max_brake_force`, `max_brake_torque` | `5000 N`, `600 lb-ft` | brakes |
 | `coeff_static_friction`, `coeff_dynamic_friction` | `0.7`, `0.49` | **tire grip (simulated since v1.4.0)**: the driveline cannot push harder than `mu × m × g × f` (f = effective radius through the current gear); past the static grip the tires spin on the dynamic grip → wheelspin |
-| `traction_control` | `0.0` | **traction control strength** (new in v1.4.0): while the tires spin the simulator eases the throttle closed by this fraction — `0.5` = half, `1.0` = full traction control. `[Left]` / `[Right]` adjust it live (saved in `settings.cfg`) |
+| `traction_control` | `0.0` | **traction control strength** (new in v1.4.0): while the tires spin the simulator cuts engine torque by dropping this fraction of the sparks (sized by the slip speed) — `0.5` = half, `1.0` = full traction control. The throttle plate is not touched (full throttle stays full throttle, like a real car's TC). `[Left]` / `[Right]` adjust it live (saved in `settings.cfg`) |
 | `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` | `70 in`, `60 in`, `3 in`, `1.0` | chassis geometry (accepted for compatibility; weight transfer is not simulated — the normal load is `m g`) |
 
 
@@ -661,6 +661,12 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.4.1
+
+- **Traction control cuts sparks, not the throttle** — the throttle stays
+  exactly where you put it (full throttle stays full), the torque cut is
+  sized by the tire slip speed, and the launch stays at the traction limit.
 
 ## What's new in v1.4.0
 

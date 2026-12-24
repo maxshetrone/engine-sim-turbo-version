@@ -561,8 +561,9 @@ void PistonEngineSimulator::placeCylinder(int i) {
 
 void PistonEngineSimulator::updateDriverAssists(double dt) {
     // Traction control: while the tires spin (the driveline is sliding on the
-    // grip limit), ease the throttle closed by the traction_control strength
-    // (0 = off, 0.5 = half, 1 = full), and let it back in once the tires grip.
+    // grip limit), cut engine torque by dropping sparks - the throttle plate
+    // is not touched (full throttle stays full throttle, like a real car's
+    // TC). Strength: traction_control (0 = off, 0.5 = half, 1 = full).
     if (m_engine == nullptr || m_vehicle == nullptr) return;
 
     const double tc = std::fmin(1.0, std::fmax(0.0, m_vehicle->getTractionControl()));
@@ -574,14 +575,25 @@ void PistonEngineSimulator::updateDriverAssists(double dt) {
 
     const bool slipping = m_drivelineConstraint.isSlipping();
     if (slipping) {
-        m_tcHoldTimer = 0.30; // keep the cut latched after a slip event
+        m_tcHoldTimer = 0.06; // keep the cut latched briefly after a slip
     }
     else if (m_tcHoldTimer > 0.0) {
         m_tcHoldTimer -= dt;
     }
 
-    const double target = (slipping || m_tcHoldTimer > 0.0) ? tc : 0.0;
-    const double tau = slipping ? 0.02 : 0.12; // cut fast, recover smoothly
+    double target = 0.0;
+    if (slipping || m_tcHoldTimer > 0.0) {
+        // Size the cut by how fast the tires are spinning (slip speed in the
+        // driveline frame, rad/s): a small slip gets a small cut, a big one
+        // the full strength - the launch stays close to the traction limit
+        // instead of bang-bang full cuts. 4 rad/s counts as full slip.
+        const double slipSpeed =
+            std::fabs(m_drivelineConstraint.getSlipSpeed());
+        const double severity = std::fmin(1.0, slipSpeed / 4.0);
+        target = tc * (0.15 + 0.85 * severity);
+    }
+
+    const double tau = slipping ? 0.02 : 0.08; // cut fast, recover quickly
     m_tractionCut += (target - m_tractionCut) * (dt / (tau + dt));
     m_engine->setTractionCut(m_tractionCut);
 }

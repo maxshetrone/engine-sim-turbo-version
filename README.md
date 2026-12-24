@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.4.0** — the version string lives in
+**Current release: v1.4.1** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -109,9 +109,11 @@ repository).
 - **Wheelspin & traction control (new in v1.4.0)** — the tires now have a
   grip limit (`coeff_static_friction` / `coeff_dynamic_friction` x the car's
   weight reflected through the gearing): launch harder than that and the
-  tires spin. `traction_control` (0..1, on `vehicle(...)`) eases the throttle
-  closed while the tires spin — `[Left]` / `[Right]` adjust it live (0.50 =
-  half, 1.00 = full traction control) and the value is saved.
+  tires spin. `traction_control` (0..1, on `vehicle(...)`) cuts engine
+  torque by dropping sparks while the tires spin — the throttle stays
+  exactly where you put it (full throttle stays full, like a real car's TC).
+  `[Left]` / `[Right]` adjust it live (0.50 = half, 1.00 = full traction
+  control) and the value is saved.
 - **Consequences pack (new in v1.4.0)** — `boost_limit` on `engine(...)`
   (overboost protection cuts spark above the limit) and `octane` on
   `fuel(...)` (knock drops sparks when the charge pressure/temperature
@@ -237,7 +239,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.4.0.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.4.1.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source). When a new zip is built, older `ES2D-Turbo-*.zip` files in
 `release/` are moved into `release/old_versions/` automatically, so

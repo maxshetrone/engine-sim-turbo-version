@@ -38,8 +38,9 @@ class Vehicle {
             double weightTransferBias = 1.0;
 
             // Traction control strength (0 = off, 0.5 = half, 1 = full):
-            // when the tires spin, the simulator eases the throttle closed
-            // by this fraction (see PistonEngineSimulator::updateDriverAssists).
+            // when the tires spin, the simulator drops this fraction of the
+            // sparks (torque cut, the throttle is left alone - see
+            // PistonEngineSimulator::updateDriverAssists).
             double tractionControl = 0.0;
         };
 
