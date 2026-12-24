@@ -1,0 +1,32 @@
+# Ignore user's workspace
+workspace/
+
+# Build directory
+build/
+
+# clangd cache and code completion files
+.cache
+compile_commands.json
+
+# Blender temporary files
+*.blend1
+
+# --- ES2D Turbo Version additions -------------------------------------------
+
+# build output & binaries
+bin/
+
+# dependency checkouts (fetched with tools/setup-dependencies.ps1)
+dependencies/submodules/
+
+# third-party sound sample packs (not redistributed)
+assets/sound-library/turbo/backfire-sounds/
+assets/sound-library/turbo/2-step/
+
+# runtime temp files written by the game
+assets/_loaded_engine.mr
+assets/_imported_engine.mr
+
+# editor / IDE
+.vs/
+*.user

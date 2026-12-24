@@ -1,0 +1,121 @@
+# Turbo & Supercharger Mod Demos
+
+Demo engines showcasing the custom forced-induction types. Each type gets its
+own engine (no two demos share a base engine), so there is some variety while
+you compare how the types behave (watch the boost gauge and listen to the
+spool-up / whine).
+
+| File | Engine | Type | Script input |
+|---|---|---|---|
+| `01_ej25_single_scroll.mr` | Subaru EJ25 flat-4 | Single-scroll turbo (baseline) | — |
+| `02_2jz_twin_scroll.mr` | 2JZ inline-6 | Twin-scroll turbo — earlier onset, 30% faster spool | `twin_scroll: true` |
+| `03_ferrari_f136_vgt.mr` | Ferrari F136 V8 | VGT turbo — earliest onset, fastest spool, stronger part-throttle boost | `variable_geometry: true` |
+| `04_gm_ls_roots.mr` | GM LS V8 | Roots supercharger — belt-driven, instant linear boost | `supercharger: supercharger(type: "roots", ...)` |
+| `05_v6_twin_screw.mr` | Generic 60° V6 | Twin-screw supercharger — instant linear boost, better efficiency | `supercharger: supercharger(type: "twin-screw", ...)` |
+| `06_merlin_centrifugal.mr` | Merlin V12 | Centrifugal supercharger — instant boost that grows with rpm² | `supercharger: supercharger(type: "centrifugal", ...)` |
+| `07_twincharged_v6.mr` | Generic 60° V6 | Twincharged — belt blower + turbo in series, blower bypass valve, electronic boost control, flex clutch | `twincharged: twincharged(supercharger: ..., turbocharger: ...)` |
+| `08_vehicle_dynamics.mr` | Generic 60° V6 | Vehicle dynamics — driveline flex, brakes (+ Cosmospeed grip inputs, not simulated) | `vehicle(simulate_flex: true, stiffness: 40, ...)` |
+| `09_thermal_and_exhaust.mr` | Generic 60° V6 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
+
+Superchargers are belt-driven: no spool lag (boost follows rpm instantly).
+Roots / twin-screw build boost roughly linearly with rpm, the centrifugal
+with rpm squared. They have their own `supercharger(...)` block (with
+`type`, `boost_start_rpm` / `boost_full_rpm`, `compressor_efficiency`,
+`intercooler_efficiency`, whistle/audio controls, ...) and each type has
+its own on-screen graphic (lobed rotors / three-lobe rotors / volute
+impeller).
+
+Placing and sizing works exactly like turbochargers: `position_x` /
+`position_y` move the graphic (offsets from the crank center, e.g. in
+`units.inch`; both zero = automatic spot) and `visual_scale` resizes it
+(1.0 = default, clamped 0.25-4.0).
+
+Because the blower is spun off the crank, it costs engine power (belt drag).
+The drive torque is estimated from the airflow and the compression work, so
+the dyno loses power at high rpm: a roots blower (lower efficiency) costs
+more than a twin-screw for the same boost, and the centrifugal's cost grows
+with rpm cubed as its boost climbs. Scale it with `drive_loss` on the
+supercharger block (1.0 = realistic, 0.0 = the blower freewheels and costs
+nothing, higher = exaggerate the drag).
+
+Using both `turbocharger(...)` and `supercharger(...)` on the same engine is
+still an error - combine them with the `twincharged(...)` block instead:
+
+```text
+engine engine(
+    name: "Twincharged V6",
+    twincharged: twincharged(
+        supercharger: supercharger(type: "twin-screw", max_boost: 0.35 * units.bar, ...),
+        turbocharger: turbocharger(max_boost: 0.9 * units.bar, ...)
+    ),
+    ...
+)
+```
+
+Twincharging compounds the two stages in series (the belt blower feeds the
+turbo), so the pressure ratios multiply instead of the boosts adding. The
+engine builds the supercharger as stage 0 and the turbocharger as stage 1.
+
+**Supercharger bypass valve** (`bypass_valve`, `bypass_start_rpm`,
+`bypass_full_rpm` on `supercharger(...)`): opens between the two rpm points
+(up to `bypass_valve`, 0 = no valve). An open bypass routes the air around
+the rotor pack - boost, belt drag and the blower whine all fade out - which is
+what lets the turbo take over the top end of a twincharged engine. The demo
+opens it between 3300 and 4800 rpm on a roots/ screw blower.
+
+**Electronic boost control** (`boost_controller: true`,
+`boost_controller_gain`, `boost_gear_1` ... `boost_gear_6` on
+`turbocharger(...)`): a solenoid holds the wastegate shut harder for a
+faster spool (gain), and scales the boost target per gear (e.g. 0.55 in 1st,
+0.8 in 2nd) for traction. The response time (`boost_controller_response`,
+default 0.08 s) slews the trim on gear changes.
+
+**Clutch flex model** (`simulate_flex: true`, `max_clutch_flex`,
+`limit_clutch_flex`, `clutch_stiffness`, `clutch_damping` on
+`transmission(...)`): the clutch becomes a torsional spring-damper between
+the crank and the driveline instead of a rigid link - launch slip, driveline
+wind-up and a softer clutch feel; the disc locks once the twist hits
+`max_clutch_flex` (with `limit_clutch_flex: true`). The 07 demo uses it.
+
+**Vehicle dynamics pack** (all on `vehicle(...)`):
+
+- **Drivetrain flex** - `simulate_flex: true`, covered by `stiffness`
+  (lb_ft/deg), `damping`, `max_flex` (deg) and `limit_flex`. Same idea as the
+  flex clutch, but on the vehicle side: the driveline is connected to the car
+  through a torsional spring-damper instead of a rigid link, so launches wind
+  the driveline up against the car. The 08 demo runs 40 lb_ft/deg, 2.0 deg cap.
+- **Cosmospeed parameters** - `coeff_static_friction`, `coeff_dynamic_friction`,
+  `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias`. These are
+  accepted and stored for compatibility with stock 0.1.14a scripts, but the
+  ES vehicle model does not simulate tire slip: there is no wheelspin, the
+  driveline is always locked to the car (exactly like stock 0.1.14a, where
+  these are Cosmospeed parameters).
+- **Brakes** - `max_brake_force` (N) and `max_brake_torque` (lb_ft). Hold
+  `[.]` in the app to brake; the braking force is the smaller of the force cap
+  and the torque cap converted through the tire radius.
+
+**Engine thermal model** (`engine(...)`): `heat_transfer_coefficient`
+(W/m²/K, default 100) scales the heat the combustion chamber loses to its
+walls, and `block_temperature` sets the wall temperature (default
+`celcius(90)`; the script helper `celcius(x)` converts °C to K). A hot block
+loses less heat and makes more power; a higher coefficient loses more.
+
+**Sound & exhaust depth**:
+
+- `convolution` (`engine(...)`, default 1.0, 0-4): scale of the exhaust
+  impulse-response convolution - 1.0 is the stock mix, lower is drier/more
+  direct, higher is more reverberant. The `[X]` key in the app trims it live.
+- `backflow_atmospheric_mixing` (`exhaust_system_parameters(...)` /
+  `exhaust_system(...)`, 0-1, default 0): when the exhaust pressure drops
+  below atmospheric and gas is drawn back in through the tailpipe, this sets
+  how much of that is fresh air with oxygen (0 = inert gas only, 1 = air).
+  Oxygen in the exhaust enables afterfire/burble behaviour.
+
+The 08 demo shows the vehicle pack and the 09 demo the thermal/audio inputs.
+
+Load one with the LOAD ENGINE button, or point `main.mr` at it.
+
+Convention: a new demo engine (on a new base engine) is added to this folder
+whenever a new turbocharger or supercharger type is added (`07_...`, `08_...`).
+
+

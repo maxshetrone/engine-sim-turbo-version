@@ -1,0 +1,156 @@
+#ifndef ATG_ENGINE_SIM_ENGINE_SYNTHESIZER_H
+#define ATG_ENGINE_SIM_ENGINE_SYNTHESIZER_H
+
+#include "convolution_filter.h"
+#include "leveling_filter.h"
+#include "derivative_filter.h"
+#include "low_pass_filter.h"
+#include "jitter_filter.h"
+#include "ring_buffer.h"
+#include "butterworth_low_pass_filter.h"
+#include "turbo_audio.h"
+#include "exhaust_pops.h"
+
+#include <cinttypes>
+#include <thread>
+#include <mutex>
+#include <atomic>
+#include <condition_variable>
+
+class Synthesizer {
+    public:
+        struct AudioParameters {
+            float volume = 1.0f;
+            float convolution = 1.0f;
+            float dF_F_mix = 0.01f;
+            float inputSampleNoise = 0.5f;
+            float inputSampleNoiseFrequencyCutoff = 10000.0f;
+            float airNoise = 1.0f;
+            float airNoiseFrequencyCutoff = 2000.0f;
+            float levelerTarget = 30000.0f;
+            float levelerMaxGain = 1.9f;
+            float levelerMinGain = 0.00001f;
+        };
+
+        struct Parameters {
+            int inputChannelCount = 1;
+            int inputBufferSize = 1024;
+            int audioBufferSize = 44100;
+            float inputSampleRate = 10000;
+            float audioSampleRate = 44100;
+            AudioParameters initialAudioParameters;
+        };
+
+        struct InputChannel {
+            RingBuffer<float> data;
+            float *transferBuffer = nullptr;
+            double lastInputSample = 0.0f;
+        };
+
+        struct ProcessingFilters {
+            ConvolutionFilter convolution;
+            DerivativeFilter derivative;
+            JitterFilter jitterFilter;
+            ButterworthLowPassFilter<float> airNoiseLowPass;
+            LowPassFilter inputDcFilter;
+            ButterworthLowPassFilter<double> antialiasing;
+        };
+
+    public:
+        Synthesizer();
+        ~Synthesizer();
+
+        void initialize(const Parameters &p);
+        void initializeImpulseResponse(
+            const int16_t *impulseResponse,
+            unsigned int samples,
+            float volume,
+            int index);
+        void startAudioRenderingThread();
+        void endAudioRenderingThread();
+        void destroy();
+
+        int readAudioOutput(int samples, int16_t *buffer);
+
+        void writeInput(const double *data);
+        void endInputBlock();
+
+        void setTurboAudio(
+            const TurboAudioSynthesizer::ChannelParameters *channels,
+            int count);
+
+        void setTurboAudioSample(
+            int channel, int slot, const int16_t *data, int sampleCount);
+
+        void setPopsParameters(const ExhaustPops::Parameters &params);
+        void setPopsSample(const int16_t *data, int sampleCount);
+        void clearPopsSamplePool();
+        void addPopsSamplePool(
+            const int16_t *data, int sampleCount, const std::string &name = "");
+        void selectPopsPoolForEngine(
+            double redlineRpm,
+            double boreMeters,
+            double strokeMeters,
+            int cylinderCount);
+        void clearTwoStepSamplePool();
+        void addTwoStepSamplePool(const int16_t *data, int sampleCount);
+
+        void waitProcessed();
+
+        void audioRenderingThread();
+        void renderAudio();
+
+        double getLatency() const;
+
+        int inputDelta(int s1, int s0) const;
+        double inputDistance(double s1, double s0) const;
+
+        void setInputSampleRate(double sampleRate);
+        double getInputSampleRate() const { return m_inputSampleRate; }
+
+        int16_t renderAudio(int inputOffset);
+
+        double getLevelerGain();
+        AudioParameters getAudioParameters();
+        void setAudioParameters(const AudioParameters &params);
+
+    //protected:
+        ButterworthLowPassFilter<float> m_antialiasing;
+        LevelingFilter m_levelingFilter;
+        InputChannel *m_inputChannels;
+        AudioParameters m_audioParameters;
+
+        // The turbo audio is mixed in after the leveler at this fixed scale,
+        // relative to the leveled engine signal (levelerTarget ~ 30000).
+        float m_turboAudioScale;
+
+        // Exhaust pops & burbles layer (also mixed in after the leveler).
+        ExhaustPops m_pops;
+        float m_popsAudioScale;
+        int m_inputChannelCount;
+        int m_inputBufferSize;
+        int m_inputSamplesRead;
+        int m_latency;
+        double m_inputWriteOffset;
+        double m_lastInputSampleOffset;
+
+        RingBuffer<int16_t> m_audioBuffer;
+        int m_audioBufferSize;
+
+        float m_inputSampleRate;
+        float m_audioSampleRate;
+
+        std::thread *m_thread;
+        std::atomic<bool> m_run;
+        bool m_processed;
+
+        std::mutex m_inputLock;
+        std::mutex m_lock0;
+        std::condition_variable m_cv0;
+
+        ProcessingFilters *m_filters;
+
+        TurboAudioSynthesizer m_turboAudio;
+};
+
+#endif /* ATG_ENGINE_SIM_ENGINE_SYNTHESIZER_H */
