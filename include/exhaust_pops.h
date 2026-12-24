@@ -1,7 +1,6 @@
 #ifndef ATG_ENGINE_SIM_EXHAUST_POPS_H
 #define ATG_ENGINE_SIM_EXHAUST_POPS_H
 
-#include <atomic>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -64,11 +63,6 @@ class ExhaustPops {
         // Next mono sample of the pops/burbles layer.
         float fast_f();
 
-        // Current loudness of the crackle layer (decaying peak, 0..1-ish).
-        // Updated while audio is rendered; the app reads it to draw exhaust
-        // flames that flicker along with the pops.
-        float getActivity() const;
-
     protected:
         static float random(unsigned int &state);
 
@@ -121,8 +115,6 @@ class ExhaustPops {
         float m_popNoiseLowPass;
 
         unsigned int m_noiseState;
-
-        std::atomic<float> m_activity;
 };
 
 #endif /* ATG_ENGINE_SIM_EXHAUST_POPS_H */

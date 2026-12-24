@@ -141,14 +141,6 @@ public node turbocharger => __engine_sim__turbocharger {
     input position_x [float]: 0.0;
     input position_y [float]: 0.0;
     input visual_scale [float]: 1.0;
-    // Manual exhaust routing (cosmetic): exhaust_x / exhaust_y place the
-    // engine end of the exhaust pipe (offset from the crank center, both 0
-    // = automatic: every cylinder bank connects to the turbine) and
-    // exhaust_angle sets the direction the pipe leaves that point. The
-    // default is NaN (0.0 / 0.0) = automatic direction.
-    input exhaust_x [float]: 0.0;
-    input exhaust_y [float]: 0.0;
-    input exhaust_angle [float]: 0.0 / 0.0;
     alias output __out [turbocharger_channel];
 }
 

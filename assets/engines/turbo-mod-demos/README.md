@@ -30,15 +30,6 @@ Placing and sizing works exactly like turbochargers: `position_x` /
 `units.inch`; both zero = automatic spot) and `visual_scale` resizes it
 (1.0 = default, clamped 0.25-4.0).
 
-Turbochargers also draw their exhaust plumbing: by default one pipe runs
-from every cylinder bank's head into the turbine, so a flat-four or a V
-engine feeds the turbo from both sides. The pipe width follows the head's
-`exhaust_runner_cross_section_area` (bigger exhaust ports = thicker pipes).
-To place the exhaust by hand, use `exhaust_x` / `exhaust_y` on the
-`turbocharger(...)` block (offset from the crank center, both 0 = automatic)
-and `exhaust_angle` for the direction the pipe leaves that point (e.g.
-`90.0 * units.deg` = straight up; leave it out for automatic direction).
-
 Because the blower is spun off the crank, it costs engine power (belt drag).
 The drive torque is estimated from the airflow and the compression work, so
 the dyno loses power at high rpm: a roots blower (lower efficiency) costs

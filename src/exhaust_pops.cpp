@@ -19,7 +19,6 @@ void ExhaustPops::initialize(double sampleRate) {
 }
 
 void ExhaustPops::reset() {
-    m_activity.store(0.0f, std::memory_order_relaxed);
     m_pending = Parameters{};
     m_active = Parameters{};
     m_prevThrottle = 0.0;
@@ -388,16 +387,6 @@ float ExhaustPops::fast_f() {
         m_popTime = -1.0;
     }
 
-    // Renderer hint: decaying peak of the crackle layer. The app reads this
-    // to draw the exhaust flames in sync with the pops.
-    {
-        const float level = std::fabs(signal);
-        const float previous = m_activity.load(std::memory_order_relaxed);
-        m_activity.store(
-            (level > previous) ? level : previous * 0.9998f,
-            std::memory_order_relaxed);
-    }
-
     // 2-step / launch-control loop sound
     if (!m_twoStepPool.empty()) {
         const bool want = p.twoStep;
@@ -435,9 +424,5 @@ float ExhaustPops::fast_f() {
     }
 
     return signal;
-}
-
-float ExhaustPops::getActivity() const {
-    return m_activity.load(std::memory_order_relaxed);
 }
 

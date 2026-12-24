@@ -109,9 +109,6 @@ namespace es_script {
             addInput("position_x", &m_parameters.positionX);
             addInput("position_y", &m_parameters.positionY);
             addInput("visual_scale", &m_parameters.visualScale);
-            addInput("exhaust_x", &m_parameters.exhaustX);
-            addInput("exhaust_y", &m_parameters.exhaustY);
-            addInput("exhaust_angle", &m_parameters.exhaustAngle);
 
             ObjectReferenceNode<TurbochargerNode>::registerInputs();
         }
