@@ -1,5 +1,9 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
+**Current release: v1.0.0** — the version string lives in
+`src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
+window title, the BUILD line and in Discord.
+
 ## ⚠️ Please read this first — credits & disclaimer
 
 **This is an unofficial, non-commercial fan project. I am NOT affiliated with
@@ -146,6 +150,11 @@ Source code, `build/` and `dependencies/` are left out, which keeps the zip
 around 55 MB instead of ~170 MB. **The `delta/` folder and `bin/delta.conf`
 are required** — without them the exe cannot find its shaders and crashes on
 startup.
+
+The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
+(`ES2D-Turbo-v1.0.0.zip`), so for the next release bump that string, rebuild,
+and re-run the script (`-Version vX.Y.Z` overrides the name without touching
+the source).
 
 ## Sound sample packs
 

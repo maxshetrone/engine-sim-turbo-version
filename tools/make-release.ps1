@@ -12,15 +12,27 @@
 #
 # Usage (from the repository root):
 #   powershell -ExecutionPolicy Bypass -File tools\make-release.ps1
-#   powershell -ExecutionPolicy Bypass -File tools\make-release.ps1 -Version v0.1.12a
+#   powershell -ExecutionPolicy Bypass -File tools\make-release.ps1 -Version v1.0.0
+#
+# Without -Version the version is read from src/engine_sim_application.cpp
+# (s_buildVersion), so bumping the version in one place is enough.
 
 param(
-    [string]$Version = "v0.1.12a"
+    [string]$Version = ""
 )
 
 $ErrorActionPreference = "Stop"
 
 $root = Split-Path -Parent $PSScriptRoot
+
+if (-not $Version) {
+    # Take the version from the app's build string (s_buildVersion).
+    $appSource = Join-Path $root "src\engine_sim_application.cpp"
+    $match = Select-String -Path $appSource -Pattern 's_buildVersion\s*=\s*"([^"]+)"' | Select-Object -First 1
+    if ($match) { $Version = "v" + $match.Matches[0].Groups[1].Value }
+    else { throw "Could not read s_buildVersion from $appSource" }
+}
+
 $name = "ES2D-Turbo-$Version"
 $releaseDir = Join-Path $root "release"
 $stage = Join-Path $releaseDir $name
