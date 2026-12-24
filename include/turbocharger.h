@@ -3,6 +3,7 @@
 
 #include "units.h"
 
+#include <limits>
 #include <string>
 
 class Turbocharger {
@@ -143,6 +144,18 @@ class Turbocharger {
             // (1.0 = the default 3 inch diameter). Does not affect
             // performance.
             double visualScale = 1.0;
+
+            // Manual exhaust routing (cosmetic, turbochargers only). By
+            // default the exhaust pipes connect every cylinder bank's head
+            // to the turbine. exhaustX / exhaustY override the pipe's
+            // engine end with a fixed point, as an offset from the output
+            // crankshaft (same frame as positionX / positionY; both zero =
+            // automatic). exhaustAngle is the direction the pipe leaves
+            // that point, in radians (0 = +x, like `x * units.deg` in
+            // scripts); the default (NaN) means automatic.
+            double exhaustX = 0.0;
+            double exhaustY = 0.0;
+            double exhaustAngle = std::numeric_limits<double>::quiet_NaN();
         };
 
     public:

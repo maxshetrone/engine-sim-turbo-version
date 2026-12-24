@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.0.0** — the version string lives in
+**Current release: v1.0.1** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -66,11 +66,14 @@ repository).
   `backflow_atmospheric_mixing`, pops & burbles sample layer, 2-step loop
   sound.
 - **Discord Rich Presence** — shows the loaded engine, updates on reload.
-- **Turbo visuals & BOOST gauge** — the turbocharger drawing has a procedural
-  exhaust pipe from the cylinder head into the turbine housing (it follows
-  `position_x` / `position_y`), a stack going up from the turbo that shoots
-  small flames when the crackle/pops layer fires, and a small white hub the
-  blades spin on. The right gauge cluster gained a **BOOST** (psi) gauge.
+- **Turbo visuals & BOOST gauge** — the turbocharger drawing has a volute
+  turbine housing with an inlet flange, procedural exhaust pipes from
+  **every** cylinder bank's head into the turbine (they follow `position_x` /
+  `position_y`, get thicker with bigger exhaust ports, and can be placed by
+  hand with `exhaust_x` / `exhaust_y` / `exhaust_angle`), a stack going up
+  from the turbo that shoots small flames (tilted with the stack) when the
+  crackle/pops layer fires, and a small white hub the blades spin on. The
+  right gauge cluster gained a **BOOST** (psi) gauge.
 - **Demo engines** — `assets/engines/turbo-mod-demos/` (01–09) plus showcase
   engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R).
 
@@ -152,7 +155,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.0.0.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.0.1.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source).
 

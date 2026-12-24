@@ -31,14 +31,17 @@ class TurbochargerObject : public SimulationObject {
         // pipe and stack so they follow position_x / position_y.
         void getTurboPlacement(float *centerX, float *centerY, float *radius) const;
 
-        // Procedural exhaust pipe from the engine's cylinder head to the
-        // turbine housing, the stack going up from the turbo, and the small
-        // crackle flames at the top of the stack.
+        // Procedural exhaust pipes from the engine's cylinder heads to the
+        // turbine housing (volute with an inlet where the pipes connect),
+        // the stack going up from the turbo, and the small crackle flames
+        // at the top of the stack.
         void generateExhaustGeometry();
+        void generateTurbineHousingGeometry();
         void generateFlameGeometry();
         void updateFlameState();
 
         GeometryGenerator::GeometryIndices m_housing;
+        GeometryGenerator::GeometryIndices m_flange;
         GeometryGenerator::GeometryIndices m_blades;
         GeometryGenerator::GeometryIndices m_hub;
         GeometryGenerator::GeometryIndices m_exhaustPipe;
@@ -55,6 +58,12 @@ class TurbochargerObject : public SimulationObject {
         float m_stackTopX;
         float m_stackTopY;
         float m_stackTopWidth;
+
+        // Direction (unit vector, turbo-local) of the turbine inlet and the
+        // tilt of the stack mouth, which the crackle flames follow.
+        float m_entryDirX;
+        float m_entryDirY;
+        float m_flameAngle;
 };
 
 #endif /* ATG_ENGINE_SIM_TURBOCHARGER_OBJECT_H */
