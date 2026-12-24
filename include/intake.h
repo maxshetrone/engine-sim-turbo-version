@@ -45,6 +45,13 @@ class Intake : public Part {
 
         void process(double dt);
 
+        // Nitrous oxide shot: adds dn mols of an oxygen-rich stoichiometric
+        // fuel/oxidizer mixture to the plenum. N2O decomposes to 50% O2 /
+        // 50% N2 - twice the oxygen density of air - so a mole of it carries
+        // more burnable fuel than a mole of the normal charge, and the gas
+        // enters at `temperature` (cooled by the evaporating N2O).
+        void injectNitrous(double dn, double temperature);
+
         inline double getRunnerFlowRate() const { return m_runnerFlowRate; }
         inline double getThrottlePlatePosition() const { return m_idleThrottlePlatePosition * m_throttle; }
         inline double getRunnerLength() const { return m_runnerLength; }

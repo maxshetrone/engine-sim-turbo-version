@@ -18,6 +18,7 @@ spool-up / whine).
 | `10_sequential_turbo_water_meth.mr` | 2JZ inline-6 | Sequential twin-turbo (primary + pre-spooled secondary, transition rpm), water-methanol injection, E85 fuel, external wastegate screamer, boost creep, exhaust backpressure, surge tuning | `sequential_turbo: sequential_turbo(...)`, `water_meth: water_meth(...)`, `fuel: e85_fuel()` |
 | `11_compound_turbo_v6.mr` | Generic 60° V6 | Compound turbos — low-pressure + high-pressure turbo in series (pressure ratios multiply), water-air intercooler, external wastegate | `compound_turbo: compound_turbo(...)`, `intercooler_water_air: true` |
 | `09_thermal_and_exhaust.mr` | Generic 60° V6 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
+| `12_2jz_nitrous.mr` | 2JZ I6 | Twin-scroll turbo + **nitrous** (`nitrous(...)`) — `[N6]` arm, hold `[N7]` spray; try it with `[N8]` test driver | nitrous |
 
 Superchargers are belt-driven: no spool lag (boost follows rpm instantly).
 Roots / twin-screw build boost roughly linearly with rpm, the centrifugal
@@ -96,8 +97,11 @@ wind-up and a softer clutch feel; the disc locks once the twist hits
   throttle stays full throttle (v1.4.1). Adjust live with `[Left]` /
   `[Right]`.
   `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` are
-  accepted for compatibility with stock 0.1.14a scripts (weight transfer is
-  not simulated - the normal load is m g).
+  — since v1.5.0 the normal load includes longitudinal weight transfer:
+  `N/(mg) = weight_transfer_bias + (center_of_mass / wheel_base) * a/g`
+  (`weight_transfer_bias` = share of the weight on the driven axle at rest,
+  default 1.0; `center_of_mass` = CG height); `track` is accepted for
+  compatibility.
 - **Brakes** - `max_brake_force` (N) and `max_brake_torque` (lb_ft). Hold
   `[.]` in the app to brake; the braking force is the smaller of the force cap
   and the torque cap converted through the tire radius.
@@ -118,6 +122,23 @@ loses less heat and makes more power; a higher coefficient loses more.
   below atmospheric and gas is drawn back in through the tailpipe, this sets
   how much of that is fresh air with oxygen (0 = inert gas only, 1 = air).
   Oxygen in the exhaust enables afterfire/burble behaviour.
+
+**v1.5.0 — the street pack (nitrous, drag timer, test driver, dyno ghost, weight transfer):**
+
+- **Nitrous** — `nitrous(...)` on `engine(...)`: `bottle_mass` (4.5 kg),
+  `flow_rate` (0.045 kg/s ≈ a 100 shot) and `cooling` (30 K). `[N6]` arms
+  the bottle, hold `[N7]` to spray: the wet N2O shot adds an oxygen-rich
+  charge (+~100 hp on the 2JZ demo) and cools the intake; the bottle drains
+  and the dash shows a NITROUS gauge. Demo 12 (`12_2jz_nitrous.mr`).
+- **Drag strip timer** — from a standstill the dash times 0-60 mph,
+  0-100 km/h and the 1/4 mile (ET + trap speed); the run is written to
+  `<engine>_accel.txt` next to the engine script.
+- **Test driver `[N8]`** — automatic acceleration run: stage in 1st at 55%
+  redline, dump the clutch, auto-shift, brake after the 1/4 mile.
+- **Dyno ghost `[N9]`** — the previous pull stays behind the torque/power
+  dyno graph for comparison.
+- **Weight transfer** — `weight_transfer_bias` (driven-axle weight share)
+  and `center_of_mass` (CG height) move the normal load under accel/braking.
 
 **v1.4.0 — consequences pack, wheelspin + TC, themes & layouts, demo picker:**
 

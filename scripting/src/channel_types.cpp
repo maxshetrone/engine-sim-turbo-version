@@ -26,3 +26,4 @@ DEFINE_CHANNEL(TwinchargedChannel);
 DEFINE_CHANNEL(SequentialTurboChannel);
 DEFINE_CHANNEL(CompoundTurboChannel);
 DEFINE_CHANNEL(WaterMethChannel);
+DEFINE_CHANNEL(NitrousChannel);

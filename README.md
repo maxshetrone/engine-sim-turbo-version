@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.4.3** — the version string lives in
+**Current release: v1.5.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -130,6 +130,22 @@ repository).
   sprayer `[I]` that cools the intercooler heat soak back out.
 - **Dyno pull graph** — engaging the dyno `[D]` brings the torque/power
   graph to the front of the oscilloscope and clears the previous pull.
+- **Nitrous oxide (new in v1.5.0)** — `nitrous(...)` on `engine(...)`:
+  `bottle_mass`, `flow_rate`, `cooling`. `[N6]` arms, hold `[N7]` to spray:
+  the wet N2O shot adds an oxygen-rich charge (+~100 hp on the 2JZ demo)
+  and cools the intake; the bottle drains, the dash shows a **NITROUS**
+  gauge, `NITROUS EMPTY` when dry. Demo 12.
+- **Drag strip timer + test driver (new in v1.5.0)** — pull away from rest
+  and the dash times **0-60 mph**, **0-100 km/h** and the **1/4 mile** (ET +
+  trap speed), writing `<engine>_accel.txt` next to the script. `[N8]` runs
+  an automatic launch (stage, clutch dump, auto-shift, brake) for repeatable
+  runs.
+- **Dyno ghost compare (new in v1.5.0)** — `[N9]` toggles the previous
+  pull's torque/power curve as a grey ghost behind the dyno graph.
+- **Weight transfer (new in v1.5.0)** — `weight_transfer_bias` (static
+  driven-axle weight share, default 1.0) and `center_of_mass` (CG height,
+  with `wheel_base`) shift the normal load under acceleration/braking:
+  `N/(mg) = bias + (h/L)·a/g`.
 - **Video recording (new in v1.4.2, audio + colors in v1.4.3)** —
   `[Insert]` starts/stops a video of the game:
   `<game folder>\workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
@@ -247,7 +263,7 @@ are required** — without them the exe cannot find its shaders and crashes on
 startup.
 
 The zip is named after `s_buildVersion` in `src/engine_sim_application.cpp`
-(`ES2D-Turbo-v1.4.3.zip`), so for the next release bump that string, rebuild,
+(`ES2D-Turbo-v1.5.0.zip`), so for the next release bump that string, rebuild,
 and re-run the script (`-Version vX.Y.Z` overrides the name without touching
 the source). When a new zip is built, older `ES2D-Turbo-*.zip` files in
 `release/` are moved into `release/old_versions/` automatically, so

@@ -88,6 +88,12 @@ class Engine : public Part {
             // above ambient) makes the ECU cut spark until the boost drops
             // back (10% hysteresis). 0 = no boost limit.
             double boostLimit = 0.0;
+
+            // Nitrous oxide shot (nitrous(...) node): wet N2O injection.
+            bool nitrousEnabled = false;
+            double nitrousBottleMass = 4.5;   // kg of N2O
+            double nitrousFlowRate = 0.045;   // kg/s at full flow
+            double nitrousCooling = 30.0;     // K of charge cooling at full flow
         };
 
     public:
@@ -170,6 +176,13 @@ class Engine : public Part {
         // Intercooler sprayer ([I] toggle in the app).
         void setIntercoolerSpray(bool spray);
         bool getIntercoolerSpray() const { return m_intercoolerSpray; }
+
+        // Nitrous oxide shot ([N6] arms, hold [N7] to spray in the app).
+        void setNitrousFiring(bool firing) { m_nitrousFiring = firing; }
+        bool hasNitrous() const { return m_nitrousEnabled; }
+        bool isNitrousFiring() const { return m_nitrousFlow > 0.0; }
+        double getNitrousRemaining() const { return m_nitrousRemaining; }
+        double getNitrousCapacity() const { return m_nitrousBottleMass; }
 
         ExhaustSystem *getExhaustSystem(int i) const { return &m_exhaustSystems[i]; }
         Intake *getIntake(int i) const { return &m_intakes[i]; }
@@ -284,6 +297,14 @@ class Engine : public Part {
         double m_knockLevel = 0.0;
         double m_tractionCut = 0.0;
         bool m_intercoolerSpray = false;
+
+        bool m_nitrousEnabled = false;
+        double m_nitrousBottleMass = 4.5;
+        double m_nitrousFlowRate = 0.045;
+        double m_nitrousCooling = 30.0;
+        double m_nitrousRemaining = 0.0;
+        bool m_nitrousFiring = false;
+        double m_nitrousFlow = 0.0;   // kg/s actually flowing this update
 
         double m_throttleValue;
         double m_displacement;

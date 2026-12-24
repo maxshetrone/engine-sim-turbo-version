@@ -14,6 +14,7 @@
 #include "sequential_turbo_node.h"
 #include "compound_turbo_node.h"
 #include "water_meth_node.h"
+#include "nitrous_node.h"
 
 #include "engine_sim.h"
 
@@ -111,6 +112,12 @@ namespace es_script {
                 parameters.waterMethCooling = m_waterMeth->getCooling();
                 parameters.waterMethTankCapacity = m_waterMeth->getTankCapacity();
                 parameters.waterMethSprayRate = m_waterMeth->getSprayRate();
+            }
+            if (m_nitrous != nullptr && m_nitrous->isEnabled()) {
+                parameters.nitrousEnabled = true;
+                parameters.nitrousBottleMass = m_nitrous->getBottleMass();
+                parameters.nitrousFlowRate = m_nitrous->getFlowRate();
+                parameters.nitrousCooling = m_nitrous->getCooling();
             }
             engine->initialize(parameters);
 
@@ -236,6 +243,7 @@ namespace es_script {
             addInput("sequential_turbo", &m_sequentialTurbo, InputTarget::Type::Object);
             addInput("compound_turbo", &m_compoundTurbo, InputTarget::Type::Object);
             addInput("water_meth", &m_waterMeth, InputTarget::Type::Object);
+            addInput("nitrous", &m_nitrous, InputTarget::Type::Object);
             addInput("simulation_frequency", &m_parameters.initialSimulationFrequency);
             addInput("hf_gain", &m_parameters.initialHighFrequencyGain);
             addInput("jitter", &m_parameters.initialJitter);
@@ -281,6 +289,7 @@ namespace es_script {
         SequentialTurboNode *m_sequentialTurbo = nullptr;
         CompoundTurboNode *m_compoundTurbo = nullptr;
         WaterMethNode *m_waterMeth = nullptr;
+        NitrousNode *m_nitrous = nullptr;
         IgnitionModuleNode *m_ignitionModule = nullptr;
         FuelNode *m_fuel = nullptr;
 

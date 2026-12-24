@@ -47,6 +47,10 @@ class OscilloscopeCluster : public UiElement {
             const std::string &title,
             bool overlay=false);
 
+        // Dyno ghost ([N9]): the previous pull's torque/power curves drawn
+        // behind the dyno graph.
+        void renderDynoGhost(const Bounds &bounds);
+
         Simulator *m_simulator;
         Oscilloscope
             *m_torqueScope,

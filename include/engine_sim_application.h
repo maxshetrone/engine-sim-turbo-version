@@ -141,6 +141,14 @@ class EngineSimApplication {
         DynoRun m_dynoRun;
         std::string m_loadedEngineScript;
 
+    public:
+        // Dyno ghost ([N9]): the previous pull drawn behind the torque/power
+        // dyno graph.
+        const std::vector<DynoRunSample> &getDynoGhostSamples() const {
+            return m_dynoGhostSamples;
+        }
+        bool isDynoGhostVisible() const { return m_dynoGhostVisible; }
+
     protected:
         double m_speedSetting = 1.0;
         double m_targetSpeedSetting = 1.0;
@@ -255,6 +263,42 @@ class EngineSimApplication {
         void cycleLayout();
         void applyThemeColors(int index);
         int findMatchingTheme() const;
+
+        // --- v1.5.0 street pack -------------------------------------------
+        // Nitrous: [N6] arms the bottle, hold [N7] to spray.
+        bool m_nitrousArmed = false;
+        bool m_nitrousWasFiring = false;
+        bool m_nitrousEmptyWarned = false;
+
+        // Drag strip timer: starts when the car pulls away from rest and
+        // records 0-60 mph, 0-100 km/h and the 1/4 mile (ET + trap speed).
+        bool m_dragRunActive = false;
+        bool m_dragQuarterDone = false;
+        double m_dragRunTime = 0.0;
+        double m_dragStartDistance = 0.0;
+        double m_dragTime60 = -1.0;
+        double m_dragTime100 = -1.0;
+        double m_dragTimeQuarter = -1.0;
+        double m_dragTrapSpeed = 0.0;
+        void updateDragTimer(double dt);
+        void writeAccelReport();
+
+        // Test driver ([N8]): automatic launch, shifts (auto-shift) and stop
+        // for repeatable acceleration runs.
+        bool m_testDriver = false;
+        int m_testDriverState = 0; // 0 wait, 1 stage, 2 run, 3 brake
+        double m_testDriverTimer = 0.0;
+        bool m_testDriverPrevAutoShift = false;
+        double m_driverThrottle = 0.0;
+        double m_driverClutch = 1.0;
+        bool m_driverStarter = false;
+        double m_driverBrake = 0.0;
+        void updateTestDriver(double dt);
+
+        // Dyno ghost ([N9]): the previous pull drawn behind the torque/power
+        // dyno graph (accessors are public, see above).
+        std::vector<DynoRunSample> m_dynoGhostSamples;
+        bool m_dynoGhostVisible = true;
 
         std::string m_currentScriptPath;
         bool m_engineDialogRequested;

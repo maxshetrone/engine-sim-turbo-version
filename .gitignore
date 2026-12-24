@@ -30,6 +30,10 @@ dependencies/libraries/
 assets/_loaded_engine.mr
 assets/_imported_engine.mr
 
+# reports written next to the engine scripts (dyno pulls, acceleration runs)
+*_dyno.txt
+*_accel.txt
+
 # editor / IDE
 .vs/
 *.user

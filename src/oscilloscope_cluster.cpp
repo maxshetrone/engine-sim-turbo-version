@@ -1,6 +1,7 @@
 #include "../include/oscilloscope_cluster.h"
 
 #include "../include/engine_sim_application.h"
+#include "../include/ui_utilities.h"
 
 #include <sstream>
 
@@ -303,7 +304,70 @@ void OscilloscopeCluster::render() {
         else break;
     }
 
+    if (m_currentFocusScopes[0] == m_torqueScope
+        && m_currentFocusScopes[1] == m_powerScope)
+    {
+        renderDynoGhost(focusBody);
+    }
+
     UiElement::render();
+}
+
+void OscilloscopeCluster::renderDynoGhost(const Bounds &bounds) {
+    const auto &ghost = m_app->getDynoGhostSamples();
+    if (!m_app->isDynoGhostVisible() || ghost.size() < 2) return;
+
+    const bool torqueNm = (m_torqueUnits == "Nm");
+    const bool powerKw = (m_powerUnits == "kW");
+
+    std::vector<Point> torquePoints;
+    std::vector<Point> powerPoints;
+    torquePoints.reserve(ghost.size());
+    powerPoints.reserve(ghost.size());
+
+    for (const auto &s : ghost) {
+        const double torque = torqueNm
+            ? units::convert(s.torque, units::Nm)
+            : units::convert(s.torque, units::ft_lb);
+        const double power = powerKw
+            ? units::convert(s.power, units::kW)
+            : units::convert(s.power, units::hp);
+
+        torquePoints.push_back(m_torqueScope->dataPointToRenderPosition(
+            { (float)s.rpm, (float)torque }, bounds));
+        powerPoints.push_back(m_powerScope->dataPointToRenderPosition(
+            { (float)s.rpm, (float)power }, bounds));
+    }
+
+    auto drawPolyline = [this](std::vector<Point> &points) {
+        if (points.size() < 2) return;
+
+        GeometryGenerator::PathParameters params;
+        params.p0 = points.data();
+        params.p1 = points.data();
+        params.n0 = (int)points.size();
+        params.n1 = 0;
+        params.i = 0;
+        params.width = pixelsToUnits(0.5f) * 2.0f;
+
+        m_app->getGeometryGenerator()->startShape();
+        if (!m_app->getGeometryGenerator()->startPath(params)) return;
+
+        for (int i = 1; i < (int)points.size(); ++i) {
+            params.i = i;
+            m_app->getGeometryGenerator()->generatePathSegment(params, false);
+        }
+
+        GeometryGenerator::GeometryIndices lines;
+        m_app->getGeometryGenerator()->endShape(&lines);
+        m_app->drawGenerated(lines, 0x11, m_app->getShaders()->GetUiFlags());
+    };
+
+    m_app->getShaders()->SetBaseColor(
+        mix(m_app->getForegroundColor(), m_app->getBackgroundColor(), 0.55f));
+    drawPolyline(torquePoints);
+    drawPolyline(powerPoints);
+    resetShader();
 }
 
 void OscilloscopeCluster::sample() {

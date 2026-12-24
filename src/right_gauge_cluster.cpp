@@ -22,6 +22,7 @@ RightGaugeCluster::RightGaugeCluster() {
     m_intakeCfmGauge = nullptr;
     m_egtGauge = nullptr;
     m_backpressureGauge = nullptr;
+    m_nitrousGauge = nullptr;
     m_combusionChamberStatus = nullptr;
     m_throttleDisplay = nullptr;
     m_fuelCluster = nullptr;
@@ -44,6 +45,7 @@ void RightGaugeCluster::initialize(EngineSimApplication *app) {
     m_volumetricEffGauge = addElement<LabeledGauge>();
     m_egtGauge = addElement<LabeledGauge>();
     m_backpressureGauge = addElement<LabeledGauge>();
+    m_nitrousGauge = addElement<LabeledGauge>();
     m_combusionChamberStatus = addElement<FiringOrderDisplay>();
     m_throttleDisplay = addElement<ThrottleDisplay>();
     m_afrCluster = addElement<AfrCluster>();
@@ -201,6 +203,31 @@ void RightGaugeCluster::initialize(EngineSimApplication *app) {
     m_backpressureGauge->m_gauge->setBand(
         { m_app->getRed(), 45, 60, 3.0f, 6.0f, shortenAngle, shortenAngle }, 3);
 
+    // Nitrous bottle level (remaining % of the bottle).
+    m_nitrousGauge->m_title = "NITROUS";
+    m_nitrousGauge->m_unit = "%";
+    m_nitrousGauge->m_spaceBeforeUnit = false;
+    m_nitrousGauge->m_precision = 0;
+    m_nitrousGauge->setLocalPosition({ 0, 0 });
+    m_nitrousGauge->m_gauge->m_min = 0;
+    m_nitrousGauge->m_gauge->m_max = 100;
+    m_nitrousGauge->m_gauge->m_minorStep = 5;
+    m_nitrousGauge->m_gauge->m_majorStep = 25;
+    m_nitrousGauge->m_gauge->m_maxMinorTick = INT_MAX;
+    m_nitrousGauge->m_gauge->m_thetaMin = (float)constants::pi * 1.2f;
+    m_nitrousGauge->m_gauge->m_thetaMax = -(float)constants::pi * 0.2f;
+    m_nitrousGauge->m_gauge->m_needleWidth = 4.0f;
+    m_nitrousGauge->m_gauge->m_gamma = 1.0f;
+    m_nitrousGauge->m_gauge->m_needleKs = 1000.0f;
+    m_nitrousGauge->m_gauge->m_needleKd = 50.0f;
+    m_nitrousGauge->m_gauge->setBandCount(3);
+    m_nitrousGauge->m_gauge->setBand(
+        { m_app->getRed(), 0, 20, 3.0f, 6.0f, shortenAngle, shortenAngle }, 0);
+    m_nitrousGauge->m_gauge->setBand(
+        { m_app->getForegroundColor(), 20, 75, 3.0f, 6.0f, shortenAngle, shortenAngle }, 1);
+    m_nitrousGauge->m_gauge->setBand(
+        { m_app->getGreen(), 75, 100, 3.0f, 6.0f, shortenAngle, shortenAngle }, 2);
+
     m_volumetricEffGauge->m_title = "VOLUMETRIC EFF.";
     m_volumetricEffGauge->m_unit = "%";
     m_volumetricEffGauge->m_spaceBeforeUnit = false;
@@ -336,13 +363,16 @@ void RightGaugeCluster::renderTachSpeedCluster(const Bounds &bounds) {
 
 
     // Right column: the firing-order display on top, the exhaust sensors
-    // (EGT + backpressure) in the bottom strip.
-    const Bounds statusArea = right.verticalSplit(0.30f, 1.0f);
+    // (EGT | backpressure) below it and the nitrous bottle level at the
+    // bottom.
+    const Bounds statusArea = right.verticalSplit(0.66f, 1.0f);
     m_combusionChamberStatus->m_bounds = statusArea;
 
-    const Bounds sensorRow = right.verticalSplit(0.0f, 0.30f);
+    const Bounds sensorRow = right.verticalSplit(0.33f, 0.66f);
     m_egtGauge->m_bounds = sensorRow.horizontalSplit(0.0f, 0.5f);
     m_backpressureGauge->m_bounds = sensorRow.horizontalSplit(0.5f, 1.0f);
+
+    m_nitrousGauge->m_bounds = right.verticalSplit(0.0f, 0.33f);
 
     // EGT: average exhaust gas temperature (K -> degF).
     double egtK = 0.0;
@@ -371,6 +401,16 @@ void RightGaugeCluster::renderTachSpeedCluster(const Bounds &bounds) {
     }
     m_backpressureGauge->m_gauge->m_value =
         (float)units::convert(std::fmax(backpressure, 0.0), units::psi);
+
+    // Nitrous bottle level (% of the bottle left).
+    double nitrousPercent = 0.0;
+    if (m_engine != nullptr && m_engine->hasNitrous()
+        && m_engine->getNitrousCapacity() > 0.0)
+    {
+        nitrousPercent = 100.0 * m_engine->getNitrousRemaining()
+            / m_engine->getNitrousCapacity();
+    }
+    m_nitrousGauge->m_gauge->m_value = (float)nitrousPercent;
 }
 
 void RightGaugeCluster::renderFuelAirCluster(const Bounds &bounds) {

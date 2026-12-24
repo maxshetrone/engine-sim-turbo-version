@@ -115,3 +115,26 @@ void Intake::process(double dt) {
         m_totalFuelInjected += fuelMix.p_fuel * idleCircuitFlow;
     }
 }
+
+void Intake::injectNitrous(double dn, double temperature) {
+    if (dn <= 0.0) return;
+
+    const double ideal_afr = 0.8 * m_molecularAfr * 4;
+    const double p_air = ideal_afr / (1 + ideal_afr);
+
+    // N2O -> 50% O2 / 50% N2 (twice the oxygen share of the sim's air, which
+    // is 25% O2 / 75% inert): half as much "air" carries the same oxygen.
+    // Keep the stoichiometric fuel ratio of the normal fuel/air mix.
+    const double p_air_n = p_air / (2.0 - p_air);
+    GasSystem::Mix nitrousMix;
+    nitrousMix.p_fuel = 1.0 - p_air_n;
+    nitrousMix.p_o2 = 0.5 * p_air_n;
+    nitrousMix.p_inert = 0.5 * p_air_n;
+
+    m_system.gainN(
+        dn,
+        GasSystem::kineticEnergyPerMol(
+            temperature, m_system.degreesOfFreedom()),
+        nitrousMix);
+    m_totalFuelInjected += nitrousMix.p_fuel * dn;
+}

@@ -7,6 +7,39 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.5.0 — 2026-12-24 — the street pack
+
+### Added
+- **Nitrous oxide system** — new `nitrous(...)` script node on `engine(...)`:
+  `bottle_mass` (4.5 kg), `flow_rate` (0.045 kg/s ≈ a 100 shot) and
+  `cooling` (30 K). `[N6]` arms the bottle, holding `[N7]` sprays: the N2O
+  (50% O2 / 50% N2) goes into the intake as an oxygen-rich stoichiometric
+  charge (more fuel burns = more power; +147 Nm ≈ +100 hp at 5000 rpm on the
+  2JZ demo) and cools the charge. The bottle drains while firing; the dash
+  shows a **NITROUS** gauge (bottle %) and logs `NITROUS EMPTY` when dry.
+  New demo `12_2jz_nitrous.mr` (2JZ twin-scroll + nitrous).
+- **Drag strip timer** — starts when the car pulls away from rest: records
+  **0-60 mph**, **0-100 km/h** and the **1/4 mile** (ET + trap speed), flashes
+  each mark on the dash and appends a report to `<engine>_accel.txt` next to
+  the engine script when the run ends.
+- **Test driver `[N8]`** — automatic acceleration run: turns the ignition on,
+  cranks if needed, stages in 1st at 55% of the redline, dumps the clutch,
+  shifts via auto-shift, brakes to a stop at the 1/4 mile and logs
+  `TEST DRIVER: RUN COMPLETE`. Restores the previous auto-shift setting.
+- **Dyno ghost compare `[N9]`** — starting a new pull keeps the previous
+  pull's torque/power curves as a grey ghost behind the dyno graph (toggle
+  on/off, cleared on engine load) to see what a tune change did.
+- **Weight transfer physics** — the tire grip limit now includes longitudinal
+  weight transfer: `weight_transfer_bias` is the static share of the weight
+  on the driven axle (default 1.0 = unchanged behaviour) and
+  `center_of_mass` the CG height (with `wheel_base`):
+  `N/(mg) = weight_transfer_bias + (center_of_mass / wheel_base) · a/g` —
+  accelerating loads the driven axle, braking unloads it.
+
+### Changed
+- Keybinds screen lists `[N6]`–`[N9]`; `*_dyno.txt` / `*_accel.txt` reports
+  are gitignored.
+
 ## v1.4.3 — 2026-12-24
 
 ### Added

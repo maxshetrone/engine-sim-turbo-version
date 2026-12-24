@@ -1118,6 +1118,90 @@ int main() {
         }
     }
 
+    // Nitrous shot check: compile the nitrous demo, hold the dyno at 5000 rpm
+    // and compare the torque with the bottle off vs firing: the wet N2O shot
+    // adds an oxygen-rich fuel/air charge (and cools the charge), so torque
+    // must jump up, and the bottle must drain while firing.
+    {
+        FILE *wrapper = fopen("../assets/_tc_nitrous.mr", "w");
+        if (wrapper != nullptr) {
+            fprintf(wrapper,
+                "import \"engine_sim.mr\"\n"
+                "import \"themes/default.mr\"\n"
+                "import \"engines/turbo-mod-demos/12_2jz_nitrous.mr\"\n"
+                "\n"
+                "use_default_theme()\n"
+                "main()\n");
+            fclose(wrapper);
+
+            es_script::Compiler nCompiler;
+            nCompiler.initialize();
+            if (nCompiler.compile("../assets/_tc_nitrous.mr")) {
+                const es_script::Compiler::Output nOutput = nCompiler.execute();
+                Engine *nEngine = nOutput.engine;
+                if (nEngine != nullptr && nEngine->hasNitrous()) {
+                    Simulator *nSim = nEngine->createSimulator(
+                        nOutput.vehicle, nOutput.transmission);
+                    nSim->setSimulationFrequency(
+                        nEngine->getSimulationFrequency());
+
+                    nEngine->getIgnitionModule()->m_enabled = true;
+                    nSim->m_starterMotor.m_enabled = true;
+                    nEngine->setSpeedControl(0.0);
+
+                    for (int frame = 0; frame < 60 * 2; ++frame) {
+                        nSim->startFrame(dt);
+                        while (nSim->simulateStep()) { }
+                        nSim->endFrame();
+                    }
+                    nSim->m_starterMotor.m_enabled = false;
+
+                    nSim->m_dyno.m_enabled = true;
+                    nSim->m_dyno.m_hold = true;
+                    nSim->m_dyno.m_rotationSpeed = units::rpm(5000.0);
+                    nEngine->setSpeedControl(1.0);
+
+                    auto nitrousTorque = [&]() {
+                        for (int frame = 0; frame < 120; ++frame) {
+                            nSim->startFrame(dt);
+                            while (nSim->simulateStep()) { }
+                            nSim->endFrame();
+                        }
+                        double sum = 0.0;
+                        for (int frame = 0; frame < 60; ++frame) {
+                            nSim->startFrame(dt);
+                            while (nSim->simulateStep()) { }
+                            nSim->endFrame();
+                            sum += nSim->getFilteredDynoTorque();
+                        }
+                        return sum / 60.0;
+                    };
+
+                    const double capacity = nEngine->getNitrousCapacity();
+                    const double off = nitrousTorque();
+
+                    nEngine->setNitrousFiring(true);
+                    const double on = nitrousTorque();
+                    const double remaining = nEngine->getNitrousRemaining();
+                    nEngine->setNitrousFiring(false);
+
+                    printf("nitrous check @5000rpm: off %.1f Nm, firing %.1f Nm "
+                        "(+%.1f Nm), bottle %.2f -> %.2f of %.2f kg\n",
+                        off, on, on - off,
+                        capacity, remaining, capacity);
+                }
+                else {
+                    printf("nitrous check: NO NITROUS ON THE ENGINE\n");
+                }
+            }
+            else {
+                printf("nitrous check: COMPILE FAILED\n");
+            }
+            nCompiler.destroy();
+            remove("../assets/_tc_nitrous.mr");
+        }
+    }
+
     // Thermal & exhaust demo check: scripted heat transfer coefficient,
     // block temperature, convolution amount and exhaust backflow mixing all
     // reach the engine / exhaust system / synthesizer.

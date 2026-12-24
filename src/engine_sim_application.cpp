@@ -43,7 +43,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.4.3";
+std::string EngineSimApplication::s_buildVersion = "1.5.0";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -495,6 +495,9 @@ void EngineSimApplication::process(float frame_dt) {
 
     m_simulator->endFrame();
 
+    // Drag strip timer: 0-60 mph, 0-100 km/h, 1/4 mile.
+    updateDragTimer(frame_dt);
+
     auto duration = proc_t1 - proc_t0;
     if (iterationCount > 0) {
         m_performanceCluster->addTimePerTimestepSample(
@@ -743,6 +746,26 @@ void EngineSimApplication::loadEngine(
     destroyObjects();
 
     m_dynoRun = DynoRun();
+    m_dynoGhostSamples.clear();
+
+    // Street pack state is per engine load.
+    m_nitrousArmed = false;
+    m_nitrousWasFiring = false;
+    m_nitrousEmptyWarned = false;
+    m_dragRunActive = false;
+    m_dragQuarterDone = false;
+    m_dragRunTime = 0.0;
+    m_dragTime60 = -1.0;
+    m_dragTime100 = -1.0;
+    m_dragTimeQuarter = -1.0;
+    m_dragTrapSpeed = 0.0;
+    m_testDriver = false;
+    m_testDriverState = 0;
+    m_testDriverTimer = 0.0;
+    m_driverThrottle = 0.0;
+    m_driverClutch = 1.0;
+    m_driverStarter = false;
+    m_driverBrake = 0.0;
 
     // Carry the user's audio settings across engine loads: the live values
     // from the running simulator if there is one (loading another engine, or
@@ -1162,6 +1185,225 @@ void EngineSimApplication::cycleDemoEngine(int direction) {
     }
 }
 
+// -----------------------------------------------------------------------------
+// Drag strip timer, test driver & acceleration report (v1.5.0)
+// -----------------------------------------------------------------------------
+
+void EngineSimApplication::updateDragTimer(double dt) {
+    if (m_vehicle == nullptr || m_iceEngine == nullptr) return;
+    if (m_infoCluster == nullptr) return;
+
+    const double speed = m_vehicle->getSpeed();          // m/s
+    const double speedKmh = speed * 3.6;
+    const double speedMph = speedKmh / 1.609344;
+
+    if (!m_dragRunActive) {
+        // A run starts when the car pulls away from rest.
+        if (speed > 0.3) {
+            m_dragRunActive = true;
+            m_dragQuarterDone = false;
+            m_dragRunTime = 0.0;
+            m_dragStartDistance = m_vehicle->getTravelledDistance();
+            m_dragTime60 = -1.0;
+            m_dragTime100 = -1.0;
+            m_dragTimeQuarter = -1.0;
+            m_dragTrapSpeed = 0.0;
+        }
+        return;
+    }
+
+    m_dragRunTime += dt;
+    const double distance =
+        m_vehicle->getTravelledDistance() - m_dragStartDistance;
+
+    char buffer[64];
+    if (m_dragTime60 < 0.0 && speedMph >= 60.0) {
+        m_dragTime60 = m_dragRunTime;
+        snprintf(buffer, sizeof(buffer), "0-60 MPH: %.2f S", m_dragTime60);
+        m_infoCluster->setLogMessage(buffer);
+    }
+    if (m_dragTime100 < 0.0 && speedKmh >= 100.0) {
+        m_dragTime100 = m_dragRunTime;
+        snprintf(buffer, sizeof(buffer), "0-100 KM/H: %.2f S", m_dragTime100);
+        m_infoCluster->setLogMessage(buffer);
+    }
+    if (!m_dragQuarterDone && distance >= 402.336) {
+        m_dragQuarterDone = true;
+        m_dragTimeQuarter = m_dragRunTime;
+        m_dragTrapSpeed = speedKmh;
+        snprintf(buffer, sizeof(buffer), "1/4 MILE: %.2f S @ %.0f KM/H",
+            m_dragTimeQuarter, m_dragTrapSpeed);
+        m_infoCluster->setLogMessage(buffer);
+    }
+
+    // The run ends when the car comes back to a stop.
+    if (speed < 0.2) {
+        m_dragRunActive = false;
+        if (m_dragTime60 > 0.0 || m_dragTime100 > 0.0 || m_dragQuarterDone) {
+            writeAccelReport();
+        }
+    }
+}
+
+void EngineSimApplication::writeAccelReport() {
+    if (m_iceEngine == nullptr) return;
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+
+    const fs::path enginePath = fs::weakly_canonical(
+        fs::path(getEngineScriptPath()), ec);
+    if (ec || enginePath.empty()) return;
+
+    const fs::path outPath = enginePath.parent_path()
+        / (enginePath.stem().string() + "_accel.txt");
+
+    std::ofstream out(outPath, std::ios::app);
+    if (!out.is_open()) return;
+
+    char timeBuffer[64] = "";
+    const std::time_t now = std::time(nullptr);
+    std::tm localTime = {};
+#ifdef _MSC_VER
+    localtime_s(&localTime, &now);
+#else
+    localTime = *std::localtime(&now);
+#endif
+    std::strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S",
+        &localTime);
+
+    out << "ES2D TURBO VERSION v" << s_buildVersion
+        << " - ACCELERATION RUN\n";
+    out << "Engine  : " << m_iceEngine->getName() << "\n";
+    out << "Date    : " << timeBuffer << "\n";
+
+    out << std::fixed << std::setprecision(2);
+    if (m_dragTime60 > 0.0) {
+        out << "0-60 mph   : " << m_dragTime60 << " s\n";
+    }
+    else {
+        out << "0-60 mph   : n/a\n";
+    }
+
+    if (m_dragTime100 > 0.0) {
+        out << "0-100 km/h : " << m_dragTime100 << " s\n";
+    }
+    else {
+        out << "0-100 km/h : n/a\n";
+    }
+
+    if (m_dragQuarterDone) {
+        out << "1/4 mile   : " << m_dragTimeQuarter << " s @ "
+            << std::setprecision(1) << m_dragTrapSpeed << " km/h\n";
+    }
+    else {
+        out << "1/4 mile   : n/a\n";
+    }
+    out << "\n";
+}
+
+void EngineSimApplication::updateTestDriver(double dt) {
+    if (!m_testDriver || m_iceEngine == nullptr || m_simulator == nullptr
+        || m_vehicle == nullptr)
+    {
+        return;
+    }
+
+    Transmission *transmission = m_simulator->getTransmission();
+    if (transmission == nullptr) return;
+
+    const double speed = m_vehicle->getSpeed();
+    const double rpm = m_iceEngine->getRpm();
+    const double redline = units::toRpm(m_iceEngine->getRedline());
+
+    m_testDriverTimer += dt;
+
+    switch (m_testDriverState) {
+        case 0: // waiting for the car to be at rest
+            m_driverBrake = 0.0;
+            m_driverThrottle = 0.0;
+            m_driverClutch = 1.0;
+            m_driverStarter = false;
+
+            if (speed < 0.3) {
+                // Get ready: ignition on, 1st gear, clutch out, WOT to build
+                // launch revs (cranking the engine if it is not running).
+                m_iceEngine->getIgnitionModule()->m_enabled = true;
+                if (transmission->getGear() != 0) transmission->changeGear(0);
+                m_driverThrottle = 1.0;
+                m_driverClutch = 0.0;
+                m_driverStarter = true;
+                m_testDriverTimer = 0.0;
+                m_testDriverState = 1;
+                m_infoCluster->setLogMessage("TEST DRIVER: STAGING");
+            }
+            break;
+
+        case 1: { // staging: build the launch revs with the clutch out
+            m_driverThrottle = 1.0;
+            m_driverClutch = 0.0;
+            m_driverBrake = 0.0;
+            m_driverStarter = (rpm < 400.0);
+
+            if (rpm >= redline * 0.55) {
+                // Dump the clutch.
+                m_driverClutch = 1.0;
+                m_driverStarter = false;
+                m_testDriverTimer = 0.0;
+                m_testDriverState = 2;
+                m_infoCluster->setLogMessage("TEST DRIVER: LAUNCH");
+            }
+            else if (m_testDriverTimer > 8.0) {
+                m_testDriver = false;
+                m_autoShift = m_testDriverPrevAutoShift;
+                m_driverThrottle = 0.0;
+                m_driverClutch = 1.0;
+                m_driverBrake = 0.0;
+                m_driverStarter = false;
+                m_testDriverState = 0;
+                m_infoCluster->setLogMessage(
+                    "TEST DRIVER: ABORTED (ENGINE DID NOT START)");
+            }
+            break;
+        }
+
+        case 2: // the run: WOT, clutch in, auto-shift does the gears
+            m_driverThrottle = 1.0;
+            m_driverClutch = 1.0;
+            m_driverBrake = 0.0;
+            m_driverStarter = false;
+
+            if (m_dragQuarterDone || m_testDriverTimer > 60.0) {
+                // Quarter mile done (or too slow): brake to a stop.
+                m_driverThrottle = 0.0;
+                m_driverBrake = 1.0;
+                m_testDriverTimer = 0.0;
+                m_testDriverState = 3;
+            }
+            break;
+
+        case 3: // braking to a stop
+            m_driverThrottle = 0.0;
+            m_driverClutch = 0.0;
+            m_driverBrake = 1.0;
+            m_driverStarter = false;
+
+            if (speed < 0.2) {
+                m_driverBrake = 0.0;
+                m_driverClutch = 1.0;
+                m_testDriver = false;
+                m_autoShift = m_testDriverPrevAutoShift;
+                m_testDriverState = 0;
+                m_infoCluster->setLogMessage("TEST DRIVER: RUN COMPLETE");
+            }
+            break;
+
+        default:
+            m_testDriverState = 0;
+            break;
+    }
+}
+
 void EngineSimApplication::drawGenerated(
     const GeometryGenerator::GeometryIndices &indices,
     int layer)
@@ -1439,6 +1681,12 @@ bool EngineSimApplication::loadEngineScriptFile(const std::string &scriptPath) {
 // -----------------------------------------------------------------------------
 
 void EngineSimApplication::startDynoRun() {
+    // Keep the previous pull around as the ghost curve on the torque/power
+    // dyno graph ([N9] toggles it).
+    if (m_dynoRun.samples.size() >= 2) {
+        m_dynoGhostSamples = m_dynoRun.samples;
+    }
+
     m_dynoRun = DynoRun();
     m_dynoRun.active = true;
 
@@ -1781,6 +2029,10 @@ void EngineSimApplication::processEngineInput() {
     m_speedSetting = m_targetSpeedSetting * 0.5 + 0.5 * m_speedSetting;
 
     m_iceEngine->setSpeedControl(m_speedSetting);
+    if (m_testDriver) {
+        // Test driver: it owns the throttle while it runs.
+        m_iceEngine->setSpeedControl(m_driverThrottle);
+    }
     if (m_engine.ProcessKeyDown(ysKey::Code::M)) {
         const int currentLayer = getViewParameters().Layer0;
         if (currentLayer + 1 < m_iceEngine->getMaxDepth()) {
@@ -1958,6 +2210,61 @@ void EngineSimApplication::processEngineInput() {
         m_wasKnocking = knocking;
     }
 
+    // Nitrous: [N6] arms the bottle, hold [N7] to spray.
+    if (m_iceEngine != nullptr) {
+        if (m_iceEngine->hasNitrous()) {
+            if (m_engine.ProcessKeyDown(ysKey::Code::N6)) {
+                m_nitrousArmed = !m_nitrousArmed;
+                m_nitrousEmptyWarned = false;
+                m_infoCluster->setLogMessage(m_nitrousArmed
+                    ? "NITROUS ARMED - HOLD [N7] TO SPRAY"
+                    : "NITROUS SAFE");
+            }
+
+            const double remaining = m_iceEngine->getNitrousRemaining();
+            const bool firing = m_nitrousArmed && remaining > 0.0
+                && m_engine.IsKeyDown(ysKey::Code::N7);
+            m_iceEngine->setNitrousFiring(firing);
+
+            if (m_nitrousWasFiring && !firing && m_nitrousArmed
+                && remaining <= 0.0 && !m_nitrousEmptyWarned)
+            {
+                m_nitrousEmptyWarned = true;
+                m_infoCluster->setLogMessage("NITROUS EMPTY");
+            }
+            m_nitrousWasFiring = firing;
+        }
+        else {
+            m_iceEngine->setNitrousFiring(false);
+        }
+    }
+
+    // [N8] test driver (auto acceleration run), [N9] dyno ghost overlay.
+    if (m_engine.ProcessKeyDown(ysKey::Code::N8)) {
+        m_testDriver = !m_testDriver;
+        m_testDriverState = 0;
+        m_testDriverTimer = 0.0;
+        if (m_testDriver) {
+            m_testDriverPrevAutoShift = m_autoShift;
+            m_autoShift = true;
+            m_infoCluster->setLogMessage(
+                "TEST DRIVER ON - AUTO RUN WHEN STOPPED");
+        }
+        else {
+            m_autoShift = m_testDriverPrevAutoShift;
+            m_driverThrottle = 0.0;
+            m_driverClutch = 1.0;
+            m_driverStarter = false;
+            m_driverBrake = 0.0;
+            m_infoCluster->setLogMessage("TEST DRIVER OFF");
+        }
+    }
+    if (m_engine.ProcessKeyDown(ysKey::Code::N9)) {
+        m_dynoGhostVisible = !m_dynoGhostVisible;
+        m_infoCluster->setLogMessage(m_dynoGhostVisible
+            ? "DYNO GHOST ON" : "DYNO GHOST OFF");
+    }
+
     if (m_simulator->m_dyno.m_enabled) {
         updateDynoRun(dt);
 
@@ -2000,6 +2307,11 @@ void EngineSimApplication::processEngineInput() {
             ? "STARTER ENABLED"
             : "STARTER DISABLED";
         m_infoCluster->setLogMessage(msg);
+    }
+
+    if (m_testDriver) {
+        // Test driver: it cranks the engine if it is not running.
+        m_simulator->m_starterMotor.m_enabled = m_driverStarter;
     }
 
     if (m_engine.ProcessKeyDown(ysKey::Code::A)) {
@@ -2091,6 +2403,11 @@ void EngineSimApplication::processEngineInput() {
 
     m_targetClutchPressure = clamp(m_targetClutchPressure);
 
+    if (m_testDriver) {
+        // Test driver: it dumps the clutch for the launch.
+        m_targetClutchPressure = m_driverClutch;
+    }
+
     double clutchRC = 0.001;
     if (m_engine.IsKeyDown(ysKey::Code::Space)) {
         clutchRC = 1.0;
@@ -2102,7 +2419,11 @@ void EngineSimApplication::processEngineInput() {
 
     // Hold [.] to apply the brakes.
     if (m_simulator->getVehicle() != nullptr) {
-        if (m_engine.IsKeyDown(ysKey::Code::OEM_Period)) {
+        if (m_testDriver) {
+            // Test driver: it brakes to a stop after the run.
+            m_simulator->getVehicle()->setBrake(m_driverBrake);
+        }
+        else if (m_engine.IsKeyDown(ysKey::Code::OEM_Period)) {
             m_simulator->getVehicle()->setBrake(1.0);
 
             if (m_engine.ProcessKeyDown(ysKey::Code::OEM_Period)) {
@@ -2113,6 +2434,9 @@ void EngineSimApplication::processEngineInput() {
             m_simulator->getVehicle()->setBrake(0.0);
         }
     }
+
+    // Test driver state machine (it sets m_driver* for the next frame).
+    updateTestDriver(dt);
 }
 
 void EngineSimApplication::renderScene() {

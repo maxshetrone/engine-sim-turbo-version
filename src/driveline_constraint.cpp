@@ -13,7 +13,10 @@ DrivelineConstraint::DrivelineConstraint() : Constraint(1, 2) {
     m_gripTorque = DBL_MAX;
 }
 
-double DrivelineConstraint::computeGripTorque(bool slipping) const {
+double DrivelineConstraint::computeGripTorque(
+        bool slipping,
+        const atg_scs::SystemState *state) const
+{
     if (m_vehicle == nullptr) return DBL_MAX;
 
     atg_scs::RigidBody *vehicleBody = m_bodies[1];
@@ -36,7 +39,28 @@ double DrivelineConstraint::computeGripTorque(bool slipping) const {
         : m_vehicle->getCoeffStaticFriction();
     if (mu <= 0.0) return DBL_MAX;
 
-    return mu * 9.81 * std::sqrt(m * I);
+    // Weight transfer: the normal load on the driven axle is the static
+    // share (weight_transfer_bias) plus the longitudinal transfer
+    // (CG height / wheelbase) * a/g. Accelerating loads the driven axle,
+    // braking unloads it.
+    double loadFactor = m_vehicle->getWeightTransferBias();
+    if (state != nullptr) {
+        const int iV = vehicleBody->index;
+        const double wheelBase = m_vehicle->getWheelBase();
+        const double cgHeight = m_vehicle->getCenterOfMass();
+        if (iV >= 0 && iV < state->n
+            && wheelBase > 1.0e-6 && cgHeight > 0.0)
+        {
+            // Forward motion is negative rotation: forward acceleration is a
+            // negative angular acceleration of the reflected car.
+            const double f = std::sqrt(I / m);
+            const double accelG = (-state->a_theta[iV] * f) / 9.81;
+            loadFactor += (cgHeight / wheelBase) * accelG;
+        }
+    }
+    loadFactor = std::fmin(1.8, std::fmax(0.05, loadFactor));
+
+    return mu * 9.81 * std::sqrt(m * I) * loadFactor;
 }
 
 DrivelineConstraint::~DrivelineConstraint() {
@@ -98,12 +122,12 @@ void DrivelineConstraint::applySpring(atg_scs::SystemState *system) {
     // Tire grip: the driveline can only push as hard as the tires grip. When
     // the spring torque exceeds the static grip the tires spin and only the
     // dynamic grip is transmitted.
-    const double gripStatic = computeGripTorque(false);
+    const double gripStatic = computeGripTorque(false, system);
     if (gripStatic < DBL_MAX) {
         const double magnitude = std::fabs(torque);
         m_slipping = (magnitude > gripStatic);
         const double grip = m_slipping
-            ? computeGripTorque(true)
+            ? computeGripTorque(true, system)
             : gripStatic;
         m_gripTorque = grip;
         if (magnitude > grip) {
@@ -152,9 +176,9 @@ void DrivelineConstraint::calculate(
         // at (or past) the grip limit; while they spin only the dynamic grip
         // is available, and they grip again once the coupling torque drops
         // below it and the wheels have caught up with the road.
-        const double gripStatic = computeGripTorque(false);
+        const double gripStatic = computeGripTorque(false, state);
         if (gripStatic < DBL_MAX) {
-            const double gripDynamic = computeGripTorque(true);
+            const double gripDynamic = computeGripTorque(true, state);
             const double appliedTorque = std::fabs(F_t[0][1]);
 
             double slipSpeed = 0.0;

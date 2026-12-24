@@ -37,6 +37,7 @@ public node twincharged_channel => __engine_sim__twincharged_channel { /* void *
 public node sequential_turbo_channel => __engine_sim__sequential_turbo_channel { /* void */ }
 public node compound_turbo_channel => __engine_sim__compound_turbo_channel { /* void */ }
 public node water_meth_channel => __engine_sim__water_meth_channel { /* void */ }
+public node nitrous_channel => __engine_sim__nitrous_channel { /* void */ }
 
 private node turbulence_to_flame_speed_ratio_default {
     alias output __out:
@@ -232,6 +233,19 @@ public node water_meth => __engine_sim__water_meth {
     alias output __out [water_meth_channel];
 }
 
+// Nitrous oxide injection: a wet N2O shot into the intake. [N6] arms it and
+// holding [N7] sprays while the bottle has gas: the N2O (50% O2 / 50% N2)
+// adds an oxygen-rich stoichiometric charge (more fuel burns = more power)
+// and cools the charge by up to `cooling` K. The bottle drains at
+// flow_rate while firing.
+public node nitrous => __engine_sim__nitrous {
+    input enabled [bool]: true;
+    input bottle_mass [float]: 4.5 * units.kg;
+    input flow_rate [float]: 0.045;
+    input cooling [float]: 30.0;
+    alias output __out [nitrous_channel];
+}
+
 // Engine
 public node engine_parameters {
     input name: "";
@@ -259,6 +273,7 @@ private node _engine => __engine_sim__engine {
     input sequential_turbo [sequential_turbo_channel];
     input compound_turbo [compound_turbo_channel];
     input water_meth [water_meth_channel];
+    input nitrous [nitrous_channel];
 
     input simulation_frequency [float];
     input hf_gain [float];
@@ -303,6 +318,8 @@ public node engine {
         compound_turbo(enabled: false);
     input water_meth:
         water_meth(enabled: false);
+    input nitrous:
+        nitrous(enabled: false);
 
     input simulation_frequency: 10000;
     input hf_gain: 0.01;
@@ -336,6 +353,7 @@ public node engine {
             sequential_turbo: sequential_turbo,
             compound_turbo: compound_turbo,
             water_meth: water_meth,
+            nitrous: nitrous,
 
             simulation_frequency: simulation_frequency,
             hf_gain: hf_gain,

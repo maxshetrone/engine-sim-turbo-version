@@ -112,6 +112,14 @@ void Engine::initialize(const Parameters &params) {
     m_waterMethRemaining = params.waterMethTankCapacity;
     m_waterMethFlow = 0.0;
 
+    m_nitrousEnabled = params.nitrousEnabled;
+    m_nitrousBottleMass = params.nitrousBottleMass;
+    m_nitrousFlowRate = params.nitrousFlowRate;
+    m_nitrousCooling = params.nitrousCooling;
+    m_nitrousRemaining = params.nitrousBottleMass;
+    m_nitrousFiring = false;
+    m_nitrousFlow = 0.0;
+
     m_boostLimit = params.boostLimit;
     m_consequencesEnabled = true;
     m_overboostCut = false;
@@ -479,6 +487,23 @@ void Engine::updateTurbochargers(double dt) {
     chargeTemperature -= m_fuel.getChargeCooling();
     chargeTemperature = std::fmax(chargeTemperature, 120.0);
 
+    // ---- Nitrous oxide shot ([N6] arms, hold [N7] to spray) ----------------
+    // While firing and the bottle has gas: the N2O (50% O2 / 50% N2) goes
+    // into the intake as an oxygen-rich stoichiometric charge (more fuel
+    // burns = more power) and cools the charge. The bottle drains at
+    // nitrousFlowRate.
+    m_nitrousFlow = 0.0;
+    if (m_nitrousEnabled && m_nitrousFiring && m_nitrousRemaining > 0.0
+        && m_nitrousFlowRate > 0.0)
+    {
+        const double flow = std::fmin(m_nitrousFlowRate,
+            m_nitrousRemaining / std::fmax(dt, 1.0e-6));
+        m_nitrousRemaining = std::fmax(0.0, m_nitrousRemaining - flow * dt);
+        m_nitrousFlow = flow;
+        chargeTemperature -= m_nitrousCooling * (flow / m_nitrousFlowRate);
+        chargeTemperature = std::fmax(chargeTemperature, 100.0);
+    }
+
     // ---- Consequences pack: overboost protection & knock ------------------
     // Turned off with the app's [J] toggle (for tuning without the cuts).
     if (!m_consequencesEnabled) {
@@ -531,6 +556,13 @@ void Engine::updateTurbochargers(double dt) {
     for (int i = 0; i < m_intakeCount; ++i) {
         m_intakes[i].m_chargePressure = chargePressure;
         m_intakes[i].m_chargeTemperature = chargeTemperature;
+
+        if (m_nitrousFlow > 0.0 && m_intakeCount > 0) {
+            // N2O: 44.013 g/mol. Split across the intakes.
+            const double dn =
+                (m_nitrousFlow / 0.044013) * dt / m_intakeCount;
+            m_intakes[i].injectNitrous(dn, chargeTemperature);
+        }
     }
 }
 

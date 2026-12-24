@@ -50,6 +50,7 @@ class RightGaugeCluster : public UiElement {
         LabeledGauge *m_volumetricEffGauge;
         LabeledGauge *m_egtGauge;
         LabeledGauge *m_backpressureGauge;
+        LabeledGauge *m_nitrousGauge;
         FuelCluster *m_fuelCluster;
         ThrottleDisplay *m_throttleDisplay;
         AfrCluster *m_afrCluster;

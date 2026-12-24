@@ -30,6 +30,7 @@ namespace es_script {
         static const piranha::ChannelType SequentialTurboChannel;
         static const piranha::ChannelType CompoundTurboChannel;
         static const piranha::ChannelType WaterMethChannel;
+        static const piranha::ChannelType NitrousChannel;
     };
 
     template <typename Type>
@@ -70,6 +71,7 @@ namespace es_script {
     ASSIGN_CHANNEL_TYPE(SequentialTurboNode, SequentialTurboChannel);
     ASSIGN_CHANNEL_TYPE(CompoundTurboNode, CompoundTurboChannel);
     ASSIGN_CHANNEL_TYPE(WaterMethNode, WaterMethChannel);
+    ASSIGN_CHANNEL_TYPE(NitrousNode, NitrousChannel);
 
 } /* namespace es_script */
 

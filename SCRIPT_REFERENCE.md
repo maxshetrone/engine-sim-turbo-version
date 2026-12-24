@@ -1,6 +1,6 @@
 # ES2D Turbo Version — Script Reference
 
-Every script value of the **ES2D Turbo Version** of Engine Simulator (v1.4.0):
+Every script value of the **ES2D Turbo Version** of Engine Simulator (v1.5.0):
 what each node / input is, its default, and what it does to the engine.
 
 This is the in-repo version of what the Engine Maker web tool showed in its
@@ -355,6 +355,26 @@ full boost; when it is empty the cooling stops).
 
 ---
 
+## `nitrous(...)` — nitrous oxide shot (new in v1.5.0)
+
+A wet N2O shot into the intake, used as `nitrous: nitrous(...)` on
+`engine(...)`. In the app **`[N6]` arms** the bottle and **holding `[N7]`
+sprays**: the gas (N2O → 50% O2 / 50% N2, twice the oxygen density of air)
+goes into the intake as an oxygen-rich stoichiometric charge — more fuel
+burns (≈ +100 hp at the default flow on the 2JZ demo) — and cools the charge.
+The bottle drains while firing and the dash shows a **NITROUS** gauge
+(bottle %); `NITROUS EMPTY` when it runs dry.
+
+| Input | Default | What it does |
+|---|---|---|
+| `enabled` | `true` | on/off |
+| `bottle_mass` | `4.5 * units.kg` | N2O in the bottle (kg); drains at `flow_rate` |
+| `flow_rate` | `0.045` | kg/s at full flow — 0.045 ≈ a 100 hp shot |
+| `cooling` | `30.0` | K of charge cooling at full flow |
+
+
+---
+
 ## `ignition_module(...)` — ignition, rev limiter, 2-step launch control
 
 | Input | Default | What it does |
@@ -442,7 +462,7 @@ heads take `intake:` references (see the demo engines).
 | `max_brake_force`, `max_brake_torque` | `5000 N`, `600 lb-ft` | brakes |
 | `coeff_static_friction`, `coeff_dynamic_friction` | `0.7`, `0.49` | **tire grip (simulated since v1.4.0)**: the driveline cannot push harder than `mu × m × g × f` (f = effective radius through the current gear); past the static grip the tires spin on the dynamic grip → wheelspin |
 | `traction_control` | `0.0` | **traction control strength** (new in v1.4.0): while the tires spin the simulator cuts engine torque by dropping this fraction of the sparks (sized by the slip speed) — `0.5` = half, `1.0` = full traction control. The throttle plate is not touched (full throttle stays full throttle, like a real car's TC). `[Left]` / `[Right]` adjust it live (saved in `settings.cfg`) |
-| `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` | `70 in`, `60 in`, `3 in`, `1.0` | chassis geometry (accepted for compatibility; weight transfer is not simulated — the normal load is `m g`) |
+| `wheel_base`, `track`, `center_of_mass`, `weight_transfer_bias` | `70 in`, `60 in`, `3 in`, `1.0` | **weight transfer (simulated since v1.5.0)**: `weight_transfer_bias` is the share of the weight on the driven axle at rest (default `1.0` = everything, the pre-1.5.0 behaviour) and `center_of_mass` the CG height: `N/(mg) = bias + (center_of_mass / wheel_base) · a/g` — accelerating loads the driven axle, braking unloads it. `track` is accepted for compatibility |
 
 
 ---
@@ -565,6 +585,9 @@ flow, fuel flame-speed curves.
 | `[J]` | consequences pack on/off (knock + overboost cut) — **new in v1.4.0** |
 | `[Left]` / `[Right]` | traction control − / + 10% (0.00 … 1.00) — **new in v1.4.0** |
 | `[` / `]` | previous / next demo engine in `turbo-mod-demos/` — **new in v1.4.0** |
+| `[N6]` / hold `[N7]` | nitrous: arm the bottle / spray — **new in v1.5.0** |
+| `[N8]` | test driver: automatic acceleration run (stage, launch, shifts, stop) — **new in v1.5.0** |
+| `[N9]` | dyno ghost: previous pull behind the torque/power graph on/off — **new in v1.5.0** |
 | `[Up]` / `[Down]` | shift up / down |
 | `[T]` / `[U]`, `[Shift]`, `[Y]` | clutch disengage / engage, clutch pressed, hold `[Y]` to freeze the clutch position |
 | `[.]` (hold) | brakes |
@@ -661,6 +684,18 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.5.0 — the street pack
+
+- **Nitrous** — `nitrous(...)` node (`bottle_mass`, `flow_rate`, `cooling`);
+  `[N6]` arms, hold `[N7]` sprays; NITROUS gauge, bottle drains, demo 12.
+- **Drag strip timer** — 0-60 mph, 0-100 km/h, 1/4 mile (ET + trap) timed
+  from a standstill, flashed on the dash, appended to `<engine>_accel.txt`.
+- **Test driver `[N8]`** — automatic launch run (stage, clutch dump,
+  auto-shift, brake to a stop).
+- **Dyno ghost `[N9]`** — previous pull drawn behind the torque/power graph.
+- **Weight transfer** — `weight_transfer_bias` / `center_of_mass` now shift
+  the normal load under accel/braking (`bias + (h/L)·a/g`).
 
 ## What's new in v1.4.3
 

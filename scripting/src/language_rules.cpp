@@ -19,6 +19,7 @@
 #include "../include/sequential_turbo_node.h"
 #include "../include/compound_turbo_node.h"
 #include "../include/water_meth_node.h"
+#include "../include/nitrous_node.h"
 
 es_script::LanguageRules::LanguageRules() {
     /* void */
@@ -90,6 +91,8 @@ void es_script::LanguageRules::registerBuiltinNodeTypes() {
         "__engine_sim__compound_turbo_channel", &es_script::ObjectChannel::CompoundTurboChannel);
     registerBuiltinType<piranha::ChannelNode>(
         "__engine_sim__water_meth_channel", &es_script::ObjectChannel::WaterMethChannel);
+    registerBuiltinType<piranha::ChannelNode>(
+        "__engine_sim__nitrous_channel", &es_script::ObjectChannel::NitrousChannel);
 
     // Literals
     registerBuiltinType<piranha::DefaultLiteralFloatNode>(
@@ -193,6 +196,7 @@ void es_script::LanguageRules::registerBuiltinNodeTypes() {
     registerBuiltinType<SequentialTurboNode>("__engine_sim__sequential_turbo");
     registerBuiltinType<CompoundTurboNode>("__engine_sim__compound_turbo");
     registerBuiltinType<WaterMethNode>("__engine_sim__water_meth");
+    registerBuiltinType<NitrousNode>("__engine_sim__nitrous");
 
     // String operations
     registerBuiltinType<piranha::OperationNodeSpecialized<
