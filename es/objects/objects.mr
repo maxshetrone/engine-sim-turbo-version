@@ -861,7 +861,8 @@ public node vehicle => __engine_sim__vehicle {
     input wheel_base [float]: 70 * units.inch;
     input track [float]: 60 * units.inch;
     input center_of_mass [float]: 3.0 * units.inch;
-    input weight_transfer_bias [float]: 1.0;
+    input weight_transfer_bias [float]: 0.0; // 0 = auto by drivetrain_layout (rwd 1.0, fwd 0.62, awd 1.0)
+    input drivetrain_layout [float]: 0.0;   // 0 = rwd, 1 = fwd, 2 = awd (v1.7.0)
     input traction_control [float]: 0.0; // 0 = off, 0.5 = half, 1.0 = full
 
     alias output __out [vehicle_channel];

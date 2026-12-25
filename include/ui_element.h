@@ -62,6 +62,16 @@ class UiElement {
         void setVisible(bool visible) { m_visible = visible; }
         bool isVisible() const { return m_visible; }
 
+        // v1.7.0: per-element accent colour. When set, UiElement::render()
+        // swaps the app's foreground colour for this element's whole draw
+        // (its own render() call, so the frame + children follow it).
+        void setAccentOverride(bool enabled, const ysVector &color) {
+            m_accentSet = enabled;
+            m_accentColor = color;
+        }
+        bool hasAccentOverride() const { return m_accentSet; }
+        ysVector getAccentColor() const { return m_accentColor; }
+
         size_t getChildCount() const { return m_children.size(); }
 
         void bringToFront(UiElement *element);
@@ -129,6 +139,10 @@ class UiElement {
         bool m_mouseOver;
         bool m_mouseHeld;
         bool m_visible;
+
+        // v1.7.0 accent colour override (see setAccentOverride).
+        bool m_accentSet;
+        ysVector m_accentColor;
 
     protected:
         EngineSimApplication *m_app;

@@ -6,6 +6,11 @@
 
 class Vehicle {
     public:
+        // v1.7.0: drivetrain layout. Rwd drives the rear axle (acceleration
+        // loads it), Fwd the front axle (acceleration unloads it, static
+        // share ~0.62), Awd drives every wheel (the whole weight grips).
+        enum class DriveLayout { Rwd = 0, Fwd = 1, Awd = 2 };
+
         struct Parameters {
             // Defaults match the vehicle(...) script inputs, so the fallback
             // vehicle (scripts without a vehicle block) is fully defined.
@@ -35,7 +40,10 @@ class Vehicle {
             double wheelBase = units::distance(70.0, units::inch);
             double track = units::distance(60.0, units::inch);
             double centerOfMass = units::distance(3.0, units::inch);
-            double weightTransferBias = 1.0;
+            // Static share of the weight on the driven axle. 0 = auto by the
+            // drivetrain layout (RWD 1.0, FWD 0.62, AWD 1.0).
+            double weightTransferBias = 0.0;
+            DriveLayout driveLayout = DriveLayout::Rwd;
 
             // Traction control strength (0 = off, 0.5 = half, 1 = full):
             // when the tires spin, the simulator drops this fraction of the
@@ -70,6 +78,7 @@ class Vehicle {
         inline double getTrack() const { return m_track; }
         inline double getCenterOfMass() const { return m_centerOfMass; }
         inline double getWeightTransferBias() const { return m_weightTransferBias; }
+        inline DriveLayout getDriveLayout() const { return m_driveLayout; }
 
         // Brake pedal input in [0, 1].
         void setBrake(double brake);
@@ -115,6 +124,7 @@ class Vehicle {
         double m_track;
         double m_centerOfMass;
         double m_weightTransferBias;
+        DriveLayout m_driveLayout;
 
         double m_brake;
         double m_tractionControl = 0.0;

@@ -255,6 +255,9 @@ add_executable(engine-sim-app WIN32
     src/keybinds_panel.cpp
     src/import_theme_button.cpp
     src/import_layout_button.cpp
+    src/image_renderer.cpp
+    src/style_panel.cpp
+    src/style_button.cpp
 
     # Include files
     include/delta.h
@@ -278,6 +281,9 @@ add_executable(engine-sim-app WIN32
     include/keybinds_panel.h
     include/import_theme_button.h
     include/import_layout_button.h
+    include/image_renderer.h
+    include/style_panel.h
+    include/style_button.h
     include/ui_utilities.h
     include/combustion_chamber_object.h
     include/oscilloscope.h

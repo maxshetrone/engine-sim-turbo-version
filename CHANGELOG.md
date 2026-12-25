@@ -7,6 +7,63 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.7.0 — 2026-12-25 — customization II: the STYLE screen
+
+### Added
+- **STYLE screen** — every theme (colour-swatch cards, the active one marked
+  ACTIVE) and every layout (thumbnail cards, the active one marked ACTIVE)
+  on one clickable page: the new **STYLE** button on the dash, or `[Tab]`.
+  Clicking a card applies it immediately; clicking anywhere else (or `[Tab]`)
+  goes back. **This replaces the old `[F4]` / `[F5]` cycling keys** (both are
+  removed). Opening the screen re-scans the folders: themes are recompiled
+  automatically when the theme folder changed (file name, size or timestamp
+  - hot reload), layouts/demos are re-read every time.
+- **Layout PNG previews** — put `<name>.png` next to
+  `assets/layouts/<name>.layout` and the STYLE screen shows the image in the
+  layout card instead of the cluster schematic (new textured-quad image
+  renderer + `assets/shaders/image_shader.fx`).
+- **DEMOS screen** — demo engine browser: every engine from
+  `assets/engines/turbo-mod-demos/` with its script name and file name;
+  click a row to load it (also the new **DEMOS** button on the dash, or
+  `[Tab]`).
+- **Per-element accent colours** — layout files accept
+  `color <id> 0xRRGGBB`: the element then draws in that colour instead of
+  the theme foreground (text, frames, needles, everything foreground
+  coloured). A cluster's accent is handed down to its gauges unless they
+  have their own.
+- **Personal-best ghost** — the drag strip timer remembers your best 0-60
+  mph, 1/4 mile ET / trap speed and 60-0 braking distance per engine
+  (`<engine>_pb.txt` next to the script, loaded with the engine). Every run
+  logs the delta to your best (`(PB 15.02, +0.17)` / `NEW PB (-0.11)`) and
+  the accel report lists the PBs.
+- **60-0 mph braking test** — automatically timed (distance + time) whenever
+  the car slows from above 60 mph to a standstill; logged on the dash and
+  appended to `<engine>_accel.txt` as a BRAKING TEST block. The test driver
+  `[N8]` triggers it after each quarter-mile run.
+- **Drivetrain layouts** — `drivetrain_layout` on `vehicle(...)`: 0 = RWD
+  (default), 1 = FWD, 2 = AWD. RWD loads the rear axle under acceleration
+  (unchanged); FWD unloads the front (static share ~0.62 by default); AWD
+  drives every wheel so the whole weight grips (load factor 1, no
+  wheelspin).
+- **New demo engines** — `13_2jz_awd_launch.mr` (AWD launch) and
+  `14_2jz_fwd_wheelspin.mr` (FWD wheelspin + braking).
+- **ES2D Turbo Designer v2** — multi-select (`Shift`+click), undo/redo
+  (`Ctrl+Z` / `Ctrl+Y`), smart snap guides to other elements' edges and
+  centres, per-element accent colour editor, "Reset selected", and
+  **Download preview .png** (renders the layout as the thumbnail for the
+  STYLE screen).
+
+### Changed
+- `[F4]` / `[F5]` removed: themes and layouts are picked on the STYLE
+  screen.
+- The info panel's button grid is now 3x2: LOAD ENGINE | KEYBINDS /
+  STYLE | DEMOS / IMPORT THEME | IMPORT LAYOUT (IMPORT THEME / IMPORT
+  LAYOUT text size 11).
+- `weight_transfer_bias` now defaults to 0 = auto (RWD/AWD 1.0, FWD 0.62);
+  explicit values work as before.
+- `[Tab]` cycles six screens: dash / engine view / engine + tach /
+  keybinds / style / demos. Keybinds page updated.
+
 ## v1.6.0 — 2026-12-24 — customization
 
 ### Added

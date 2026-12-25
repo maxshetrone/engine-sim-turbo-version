@@ -60,6 +60,10 @@ notes of a version (including fixes and internal changes) see
 - **Weight transfer** — `weight_transfer_bias`, `center_of_mass` (with
   `wheel_base`): `N/(mg) = bias + (h/L)·a/g` under acceleration/braking —
   v1.5.0.
+- **Drivetrain layouts** — `drivetrain_layout` on `vehicle(...)`: 0 RWD
+  (acceleration loads the rear), 1 FWD (acceleration unloads the front, bias
+  0.62 by default), 2 AWD (every wheel drives, the whole weight grips — no
+  wheelspin); `weight_transfer_bias` 0 = auto — v1.7.0.
 
 ## Sounds
 
@@ -75,6 +79,13 @@ notes of a version (including fixes and internal changes) see
 - **Drag strip timer** — starts when the car pulls away from rest: **0-60
   mph**, **0-100 km/h**, **1/4 mile** (ET + trap speed); appends
   `<engine>_accel.txt` next to the engine script — v1.5.0.
+- **Personal-best ghost** — best 0-60, 1/4 mile ET/trap and 60-0 braking per
+  engine in `<engine>_pb.txt`; live `(PB x, +y)` / `NEW PB` deltas at each
+  mark; PBs listed in the accel report — v1.7.0.
+- **60-0 mph braking test** — automatically timed (distance + time) when the
+  car slows from above 60 mph to a stop; logged and appended to
+  `<engine>_accel.txt` as a BRAKING TEST block (the test driver triggers it
+  after each run) — v1.7.0.
 - **Test driver `[N8]`** — automatic acceleration run: ignition on, stage in
   1st at 55% of the redline, clutch dump, auto-shift, brakes to a stop at the
   1/4 mile — v1.5.0.
@@ -113,18 +124,31 @@ notes of a version (including fixes and internal changes) see
   files** in `assets/layouts/`: `element <id> <x> <y> <w> <h>` /
   `hide <id>` for 38 element ids (7 blocks + every gauge inside them) —
   v1.6.0.
+- **STYLE screen** — every theme (swatch cards) and layout (thumbnail cards)
+  as a clickable page, replacing the `[F4]`/`[F5]` cycling keys; themes
+  hot-reload when the folder changes — v1.7.0.
+- **Layout PNG previews** — `<name>.png` next to a `.layout` is shown in
+  its STYLE card (textured-quad UI image renderer) — v1.7.0.
+- **Per-element accent colours** — `color <id> 0xRRGGBB` in layout files
+  (clusters hand their accent down to their gauges) — v1.7.0.
 - **Sample layouts** — `race_dash.layout`, `clean_dash.layout` — v1.6.0.
 - **IMPORT THEME / IMPORT LAYOUT buttons** on the dash — pick a file, it is
   copied into `assets/themes` / `assets/layouts` and applied immediately —
   v1.6.0.
 - **ES2D Turbo Designer** — free offline web page to design layouts and
   themes visually and export `.layout` / theme `.mr` files:
-  https://maxshetrone.github.io/es2d-turbo-designer (v1.6.0).
+  https://maxshetrone.github.io/es2d-turbo-designer — v1.6.0; **v2**
+  (multi-select, undo/redo, snap guides, accent colours, preview `.png`
+  export) — v1.7.0.
 
 ## App & quality of life
 
 - **Keybinds screen** — a KEYBINDS button on the dash (also `[Tab]` cycling
   through the screens) opens a full page listing every key — v1.3.0.
+- **DEMOS screen** — demo engine browser: every engine in
+  `assets/engines/turbo-mod-demos/` with its script name, click to load
+  (DEMOS button on the dash or `[Tab]`) — v1.7.0.
+- **STYLE screen** — see Customization (v1.7.0).
 - **Settings persistence** — `settings.cfg` next to the exe remembers audio
   trims, simulation frequency, toggles, traction control, theme, layout and
   the loaded engine; `SAVED ENGINE NOT FOUND` when it is gone — v1.3.1.
@@ -135,10 +159,10 @@ notes of a version (including fixes and internal changes) see
 
 ## Demo engines & docs
 
-- **Demo engines 01–12** (twin-scroll 2JZ, sequential twin-turbo +
-  water-meth + E85, compound two-stage V6, 2JZ nitrous, …) plus showcase
-  engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R) —
-  `assets/engines/turbo-mod-demos/`.
+- **Demo engines 01–14** (twin-scroll 2JZ, sequential twin-turbo +
+  water-meth + E85, compound two-stage V6, 2JZ nitrous, AWD launch, FWD
+  wheelspin, …) plus showcase engines (Rally Flat-4 Turbo, Kawasaki Ninja
+  H2R) — `assets/engines/turbo-mod-demos/`.
 - **SCRIPT_REFERENCE.md** — every script node / input of this version — v1.2.0.
 - **CHANGELOG.md** — full change notes per version — v1.3.0.
 - **FEATURES.md** — this file (added in v1.7.0).

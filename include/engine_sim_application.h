@@ -28,6 +28,9 @@
 #include "keybinds_panel.h"
 #include "import_theme_button.h"
 #include "import_layout_button.h"
+#include "style_button.h"
+#include "style_panel.h"
+#include "image_renderer.h"
 
 #include "delta.h"
 #include "dtv.h"
@@ -94,9 +97,67 @@ class EngineSimApplication {
         bool importThemeFile(const std::string &themePath);
         bool importLayoutFile(const std::string &layoutPath);
 
+        // --- v1.7.0: STYLE & DEMOS screens --------------------------------
+        // Screens: 4 = STYLE (themes + layouts, replaces the old [F4]/[F5]
+        // cycling), 5 = DEMOS (demo engine browser).
+        void openStyleScreen();
+        void openDemoScreen();
+        // Re-scan themes (recompiling when the folder changed), layouts and
+        // the demo list; called whenever the STYLE screen is opened.
+        void refreshStyleLists();
+        // Apply a theme / layout by list index (also saves the name).
+        void selectThemeByIndex(int index);
+        void selectLayoutByIndex(int index);
+        int getThemeCount() const { return (int)m_themes.size(); }
+        int getCurrentThemeIndex() const { return m_themeIndex; }
+        int getLayoutCount() const;
+        int getCurrentLayoutIndex() const { return m_layoutIndex; }
+        std::string getLayoutName(int index) const;
+        // PNG thumbnail of a custom layout (<stem>.png next to the .layout);
+        // nullptr when there is none (or it could not be loaded).
+        ysTexture *getLayoutThumbnail(int index);
+        // Cluster schematic preview for a layout (fractions, origin bottom-left).
+        struct PreviewRect { float x0, y0, x1, y1; };
+        void getLayoutPreviewRects(int index, std::vector<PreviewRect> *out) const;
+        // Demo engine browser.
+        struct DemoEntry {
+            std::string name;
+            std::string file;
+            std::string path;
+        };
+        const std::vector<DemoEntry> &getDemos() const { return m_demos; }
+        void scanDemos();
+        bool loadDemoByIndex(int index);
+        // Style/demo panels call these on click; the work is deferred to the
+        // next frame (selecting a theme rebuilds the UI, including the panel
+        // that is currently handling the click).
+        void requestThemeSelect(int index) { m_requestedTheme = index; }
+        void requestLayoutSelect(int index) { m_requestedLayout = index; }
+        void requestDemoLoad(int index) { m_requestedDemo = index; }
+
+        // --- v1.7.0: textured UI images (layout thumbnails) ---------------
+        void drawUiImage(ysTexture *texture, float x0, float y0, float x1, float y1, float alpha = 1.0f);
+
+        // --- v1.7.0: per-element accent colours ---------------------------
+        // Layout files can set `color <id> 0xRRGGBB`: the element is drawn
+        // with that colour instead of the theme foreground (children inherit
+        // their cluster's accent unless they have their own).
+        bool getDashAccent(DashElement id, ysVector *color) const;
+        ysVector resolveDashColor(DashElement id) const;
+        void applyDashAccent(DashElement id, UiElement *element) const;
+        void setForegroundColor(const ysVector &color) { m_foreground = color; }
+
+        // --- v1.7.0: personal bests (drag strip ghost) + braking test -----
+        bool loadPersonalBests();
+        void savePersonalBests();
+
         // Keybinds screen: m_screen == 3, opened by the KEYBINDS button.
         void openKeybindsScreen() { m_screen = 3; }
         void closeKeybindsScreen() { m_screen = 0; }
+        // STYLE (4) and DEMOS (5) screens (v1.7.0).
+        void closeStyleScreen() { m_screen = 0; }
+        void closeDemoScreen() { m_screen = 0; }
+        const std::string &getLoadedEngineScript() const { return m_loadedEngineScript; }
         void updateDiscordStatus();
         void drawGenerated(
                 const GeometryGenerator::GeometryIndices &indices,
@@ -226,6 +287,7 @@ class EngineSimApplication {
 
         GeometryGenerator m_geometryGenerator;
         dbasic::TextRenderer m_textRenderer;
+        ImageRenderer m_imageRenderer;
 
         std::vector<SimulationObject *> m_objects;
         Engine *m_iceEngine;
@@ -248,6 +310,8 @@ class EngineSimApplication {
         KeybindsButton *m_keybindsButton;
         ImportThemeButton *m_importThemeButton;
         ImportLayoutButton *m_importLayoutButton;
+        StyleButton *m_styleButton;
+        DemoButton *m_demoButton;
         KeybindsPanel *m_keybindsPanel;
         SimulationObject::ViewParameters m_viewParameters;
 
@@ -303,11 +367,14 @@ class EngineSimApplication {
         // demand, so custom theme .mr files just need to be dropped in the
         // folder). Layouts are the built-in presets plus any custom
         // assets/layouts/*.layout files.
+    public:
         struct ThemeEntry {
             std::string name;
             std::string file;
             ApplicationSettings settings;
         };
+
+    protected:
         std::vector<ThemeEntry> m_themes;
         bool m_themesScanned = false;
         int m_themeIndex = -1;             // -1 = not resolved yet
@@ -317,28 +384,33 @@ class EngineSimApplication {
         std::string m_savedLayoutName;
 
         void cycleDemoEngine(int direction);
-        void cycleTheme();
-        void cycleLayout();
         void scanThemes();
         void applyThemeSettings(const ApplicationSettings &settings);
         int matchThemeByColors() const;
 
         // --- v1.6.0 dashboard element layout ------------------------------
+        // (v1.7.0: per-element accent colours + PNG layout thumbnails)
         struct DashElementOverride {
             bool hidden = false;
             bool hasRect = false;
             float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            bool hasAccent = false;
+            ysVector accentColor = ysMath::LoadVector(1.0f, 1.0f, 1.0f, 1.0f);
         };
         struct LayoutOverride {
             int element = 0;   // DashElement
             bool hidden = false;
             bool hasRect = false;
             float x = 0.0f, y = 0.0f, w = 0.0f, h = 0.0f;
+            bool hasAccent = false;
+            int accent = 0;    // 0xRRGGBB
         };
         struct CustomLayout {
             std::string name;
             std::string file;
             std::vector<LayoutOverride> overrides;
+            std::string thumbFile;   // <stem>.png in assets/layouts, if present
+            ysTexture *thumb = nullptr;
         };
         DashElementOverride m_elementOverrides[(int)DashElement::Count];
         std::vector<CustomLayout> m_customLayouts;
@@ -346,11 +418,23 @@ class EngineSimApplication {
         Bounds m_windowBounds;
         bool m_hasWindowBounds = false;
 
+        // v1.7.0: STYLE / DEMOS screens.
+        std::vector<DemoEntry> m_demos;
+        std::string m_themeListSignature;
+        int m_requestedTheme = -1;
+        int m_requestedLayout = -1;
+        int m_requestedDemo = -1;
+        StylePanel *m_stylePanel;
+        DemoPanel *m_demoPanel;
+        void destroyLayoutThumbnails();
+
     public:
         // Called by the clusters while they lay out their elements: if the
         // active layout overrides this element it either hides it (false) or
         // replaces *bounds with the override rect (fractions of the window).
         bool resolveDashElement(DashElement id, Bounds *bounds) const;
+        // Theme list (STYLE screen).
+        const std::vector<ThemeEntry> &getThemes() const { return m_themes; }
 
     protected:
         void scanLayouts();
@@ -390,6 +474,25 @@ class EngineSimApplication {
         // dyno graph (accessors are public, see above).
         std::vector<DynoRunSample> m_dynoGhostSamples;
         bool m_dynoGhostVisible = true;
+
+        // --- v1.7.0: personal bests (drag ghost) & braking test -----------
+        // Stored next to the engine script as <engine>_pb.txt.
+        double m_pbQuarterTime = -1.0;   // best 1/4 mile ET (s)
+        double m_pbQuarterTrap = -1.0;   // trap speed with that run (km/h)
+        double m_pbZeroSixty = -1.0;     // best 0-60 mph (s)
+        double m_pbBraking = -1.0;       // shortest 60-0 mph distance (m)
+
+        // 60-0 mph braking test: starts when the speed drops below 60 mph
+        // after having been above it, ends at a standstill.
+        bool m_brakeTestAbove60 = false;
+        bool m_brakingActive = false;
+        double m_brakingStartDistance = 0.0;
+        double m_brakingStartClock = 0.0;
+        double m_brakingDistance = -1.0;   // last result (m)
+        double m_brakingTime = -1.0;       // last result (s)
+        double m_timerClock = 0.0;         // free-running clock for the tests
+        void updateBrakingTest(double dt, double speedMph);
+        void writeBrakingReport();
 
         std::string m_currentScriptPath;
         bool m_engineDialogRequested;

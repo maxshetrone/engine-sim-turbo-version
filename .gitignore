@@ -34,6 +34,7 @@ assets/_theme_probe.mr
 # reports written next to the engine scripts (dyno pulls, acceleration runs)
 *_dyno.txt
 *_accel.txt
+*_pb.txt
 
 # editor / IDE
 .vs/

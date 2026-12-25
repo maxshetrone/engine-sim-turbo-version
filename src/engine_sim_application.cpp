@@ -44,7 +44,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.6.0";
+std::string EngineSimApplication::s_buildVersion = "1.7.0";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -268,6 +268,10 @@ EngineSimApplication::EngineSimApplication() {
     m_keybindsButton = nullptr;
     m_importThemeButton = nullptr;
     m_importLayoutButton = nullptr;
+    m_styleButton = nullptr;
+    m_demoButton = nullptr;
+    m_stylePanel = nullptr;
+    m_demoPanel = nullptr;
     m_keybindsPanel = nullptr;
     m_autoShift = false;
     m_exhaustCutout = false;
@@ -364,6 +368,14 @@ void EngineSimApplication::initialize(void *instance, ysContextObject::DeviceAPI
         m_engine.GetScreenRenderTarget(),
         m_engine.GetDefaultShaderProgram(),
         m_engine.GetDefaultInputLayout());
+    // v1.7.0: textured UI images (STYLE screen layout thumbnails). Has to be
+    // created before the console text stage so images sit above the UI
+    // shapes and below the text.
+    m_imageRenderer.initialize(
+        this,
+        &m_shaderSet,
+        m_engine.GetScreenRenderTarget(),
+        m_assetPath + "/shaders/image_shader.fx");
     m_engine.InitializeConsoleShaders(&m_shaderSet);
     m_engine.SetShaderSet(&m_shaderSet);
 
@@ -429,6 +441,9 @@ void EngineSimApplication::initialize() {
         loadEngine(nullptr, nullptr, nullptr);
         refreshUserInterface();
     }
+
+    // v1.7.0: personal bests of the loaded engine (drag strip ghost).
+    loadPersonalBests();
 
     m_audioBuffer.initialize(44100, 44100);
     m_audioBuffer.m_writePointer = (int)(44100 * 0.1);
@@ -603,6 +618,9 @@ void EngineSimApplication::process(float frame_dt) {
 }
 
 void EngineSimApplication::render() {
+    // v1.7.0: UI images (layout thumbnails) queued by the panels this frame.
+    m_imageRenderer.reset();
+
     for (SimulationObject *object : m_objects) {
         object->generateGeometry();
     }
@@ -623,6 +641,7 @@ void EngineSimApplication::render() {
     }
 
     m_uiManager.render();
+    m_imageRenderer.flush();
 }
 
 float EngineSimApplication::pixelsToUnits(float pixels) const {
@@ -678,11 +697,34 @@ void EngineSimApplication::run() {
             openLayoutImportDialog();
         }
 
+        // v1.7.0: deferred STYLE / DEMOS panel actions (a theme switch
+        // rebuilds the UI, including the panel handling the click).
+        if (m_requestedTheme >= 0) {
+            const int index = m_requestedTheme;
+            m_requestedTheme = -1;
+            selectThemeByIndex(index);
+        }
+
+        if (m_requestedLayout >= 0) {
+            const int index = m_requestedLayout;
+            m_requestedLayout = -1;
+            selectLayoutByIndex(index);
+        }
+
+        if (m_requestedDemo >= 0) {
+            const int index = m_requestedDemo;
+            m_requestedDemo = -1;
+            loadDemoByIndex(index);
+        }
+
         if (m_engine.ProcessKeyDown(ysKey::Code::Tab)) {
             // Screens: 0 = dash, 1 = engine view, 2 = engine + tach,
-            // 3 = keybinds (also opened by the KEYBINDS button).
+            // 3 = keybinds, 4 = STYLE, 5 = DEMOS (the panels are also opened
+            // by the KEYBINDS / STYLE / DEMOS buttons on the dash).
             m_screen++;
-            if (m_screen > 3) m_screen = 0;
+            if (m_screen > 5) m_screen = 0;
+            if (m_screen == 4 && m_stylePanel != nullptr) refreshStyleLists();
+            if (m_screen == 5 && m_demoPanel != nullptr) scanDemos();
         }
 
         if (m_engine.ProcessKeyDown(ysKey::Code::F)) {
@@ -1210,6 +1252,86 @@ int FindDashElementId(const std::string &name) {
     return -1;
 }
 
+// The cluster a gauge/readout belongs to (-1 for the blocks themselves):
+// used to hand the cluster's accent colour down to its children.
+int DashElementParent(DashElement id) {
+    switch (id) {
+        case DashElement::Tach:
+        case DashElement::Speed:
+        case DashElement::Ignition:
+        case DashElement::Throttle:
+        case DashElement::Manifold:
+        case DashElement::Boost:
+        case DashElement::AirScfm:
+        case DashElement::VolEff:
+        case DashElement::Egt:
+        case DashElement::Backpressure:
+        case DashElement::Nitrous:
+        case DashElement::Afr:
+        case DashElement::Fuel:
+            return (int)DashElement::RightCluster;
+
+        case DashElement::PerfFps:
+        case DashElement::PerfRtDt:
+        case DashElement::PerfInvSpeed:
+        case DashElement::PerfLatency:
+        case DashElement::PerfInBuffer:
+        case DashElement::PerfFrequency:
+            return (int)DashElement::PerfCluster;
+
+        case DashElement::LoadIndicators:
+        case DashElement::LoadClutch:
+        case DashElement::LoadGear:
+        case DashElement::LoadDynoSpeed:
+        case DashElement::LoadTorque:
+        case DashElement::LoadPower:
+            return (int)DashElement::LoadCluster;
+
+        case DashElement::MixerVol:
+        case DashElement::MixerConv:
+        case DashElement::MixerHfGain:
+        case DashElement::MixerLfNoise:
+        case DashElement::MixerHfNoise:
+        case DashElement::MixerLevel:
+            return (int)DashElement::MixerCluster;
+
+        default:
+            return -1;
+    }
+}
+
+// Signature of the theme folder (file names, sizes, write times): when it
+// changes, the theme .mr files are recompiled on the next STYLE screen open
+// (v1.7.0 hot reload).
+std::string ThemeFolderSignature(const std::string &assetPath) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path themeDir = fs::path(assetPath) / "themes";
+
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(themeDir, ec), end;
+        !ec && it != end;
+        it.increment(ec))
+    {
+        if (it->path().extension() == ".mr") files.push_back(it->path());
+    }
+    std::sort(files.begin(), files.end());
+
+    std::string signature;
+    for (const fs::path &file : files) {
+        std::error_code statEc;
+        const auto size = fs::file_size(file, statEc);
+        const auto writeTime = fs::last_write_time(file, statEc);
+        signature += file.filename().string();
+        signature += '|';
+        signature += std::to_string((unsigned long long)size);
+        signature += '|';
+        signature += std::to_string((long long)writeTime.time_since_epoch().count());
+        signature += ';';
+    }
+    return signature;
+}
+
 } // anonymous namespace
 
 void EngineSimApplication::applyThemeSettings(const ApplicationSettings &s) {
@@ -1239,8 +1361,13 @@ void EngineSimApplication::applyThemeSettings(const ApplicationSettings &s) {
 }
 
 void EngineSimApplication::scanThemes() {
-    if (m_themesScanned) return;
+    // Hot reload (v1.7.0): only recompile when the theme folder changed
+    // (file names, sizes or timestamps); otherwise keep the compiled list.
+    const std::string signature = ThemeFolderSignature(m_assetPath);
+    if (m_themesScanned && signature == m_themeListSignature) return;
+
     m_themesScanned = true;
+    m_themeListSignature = signature;
     m_themes.clear();
 
     namespace fs = std::filesystem;
@@ -1345,17 +1472,11 @@ int EngineSimApplication::matchThemeByColors() const {
     return -1;
 }
 
-void EngineSimApplication::cycleTheme() {
+void EngineSimApplication::selectThemeByIndex(int index) {
     scanThemes();
-    if (m_themes.empty()) return;
+    if (index < 0 || index >= (int)m_themes.size()) return;
 
-    if (m_themeIndex < 0 || m_themeIndex >= (int)m_themes.size()) {
-        // Work out where the current palette sits in the list first.
-        m_themeIndex = matchThemeByColors();
-        if (m_themeIndex < 0) m_themeIndex = (int)m_themes.size() - 1;
-    }
-
-    m_themeIndex = (m_themeIndex + 1) % (int)m_themes.size();
+    m_themeIndex = index;
     m_savedThemeName = m_themes[m_themeIndex].name;
     applyThemeSettings(m_themes[m_themeIndex].settings);
     m_settingsDirty = true;
@@ -1371,14 +1492,12 @@ void EngineSimApplication::cycleTheme() {
     }
 }
 
-void EngineSimApplication::cycleLayout() {
+void EngineSimApplication::selectLayoutByIndex(int index) {
     const int total = LayoutCount + (int)m_customLayouts.size();
-    if (total <= 0) return;
+    if (index < 0 || index >= total) return;
 
-    m_layoutIndex = (m_layoutIndex + 1) % total;
-    m_savedLayoutName = (m_layoutIndex < LayoutCount)
-        ? LayoutPresets[m_layoutIndex].name
-        : m_customLayouts[m_layoutIndex - LayoutCount].name;
+    m_layoutIndex = index;
+    m_savedLayoutName = getLayoutName(m_layoutIndex);
     m_settingsDirty = true;
 
     if (m_infoCluster != nullptr) {
@@ -1389,8 +1508,218 @@ void EngineSimApplication::cycleLayout() {
     }
 }
 
+std::string EngineSimApplication::getLayoutName(int index) const {
+    if (index < 0) return "";
+    if (index < LayoutCount) return LayoutPresets[index].name;
+
+    const int custom = index - LayoutCount;
+    if (custom < (int)m_customLayouts.size()) return m_customLayouts[custom].name;
+    return "";
+}
+
+int EngineSimApplication::getLayoutCount() const {
+    return LayoutCount + (int)m_customLayouts.size();
+}
+
+void EngineSimApplication::getLayoutPreviewRects(
+    int index, std::vector<PreviewRect> *out) const
+{
+    if (out == nullptr) return;
+    out->clear();
+
+    // Start from the layout's preset (custom layouts build on the Default
+    // preset) and collect the cluster rects. Sub-element overrides are not
+    // part of the schematic preview.
+    const int base = (index < LayoutCount) ? index : 0;
+    const int clusterCount = (int)DashElement::InfoCluster + 1;
+    float rects[clusterCount][4];
+    bool visible[clusterCount];
+    for (int e = 0; e <= (int)DashElement::InfoCluster; ++e) {
+        visible[e] = false;
+        rects[e][0] = rects[e][1] = rects[e][2] = rects[e][3] = 0.0f;
+    }
+
+    const LayoutPreset &preset = LayoutPresets[base];
+    for (int i = 0; i < preset.count; ++i) {
+        const LayoutRect &r = preset.rects[i];
+        if (r.element < 0 || r.element > (int)DashElement::InfoCluster) continue;
+        visible[r.element] = true;
+        rects[r.element][0] = r.x0;
+        rects[r.element][1] = r.y0;
+        rects[r.element][2] = r.x1;
+        rects[r.element][3] = r.y1;
+    }
+
+    if (index >= LayoutCount) {
+        const int custom = index - LayoutCount;
+        if (custom >= (int)m_customLayouts.size()) return;
+
+        for (const LayoutOverride &o : m_customLayouts[custom].overrides) {
+            if (o.element < 0 || o.element > (int)DashElement::InfoCluster) continue;
+
+            if (o.hasRect) {
+                visible[o.element] = true;
+                rects[o.element][0] = o.x;
+                rects[o.element][1] = o.y;
+                rects[o.element][2] = o.x + o.w;
+                rects[o.element][3] = o.y + o.h;
+            }
+            else {
+                visible[o.element] = !o.hidden;
+            }
+        }
+    }
+
+    for (int e = 0; e <= (int)DashElement::InfoCluster; ++e) {
+        if (!visible[e]) continue;
+        PreviewRect p;
+        p.x0 = rects[e][0]; p.y0 = rects[e][1];
+        p.x1 = rects[e][2]; p.y1 = rects[e][3];
+        out->push_back(p);
+    }
+}
+
+ysTexture *EngineSimApplication::getLayoutThumbnail(int index) {
+    if (index < LayoutCount) return nullptr;
+
+    const int custom = index - LayoutCount;
+    if (custom < 0 || custom >= (int)m_customLayouts.size()) return nullptr;
+
+    CustomLayout &layout = m_customLayouts[custom];
+    if (layout.thumb != nullptr) return layout.thumb;
+    if (layout.thumbFile.empty()) return nullptr;
+
+    const std::string path = m_assetPath + "/layouts/" + layout.thumbFile;
+    ysTexture *texture = nullptr;
+    if (m_engine.GetDevice()->CreateTexture(&texture, path.c_str()) == ysError::None) {
+        layout.thumb = texture;
+        return texture;
+    }
+
+    // Remember the failure so the file is not retried every frame.
+    layout.thumbFile.clear();
+    return nullptr;
+}
+
+void EngineSimApplication::destroyLayoutThumbnails() {
+    for (CustomLayout &layout : m_customLayouts) {
+        if (layout.thumb != nullptr) {
+            m_engine.GetDevice()->DestroyTexture(layout.thumb);
+            layout.thumb = nullptr;
+        }
+    }
+}
+
+void EngineSimApplication::openStyleScreen() {
+    refreshStyleLists();
+    m_screen = 4;
+}
+
+void EngineSimApplication::openDemoScreen() {
+    scanDemos();
+    m_screen = 5;
+}
+
+void EngineSimApplication::refreshStyleLists() {
+    // Themes: recompiled only when the theme folder changed (hot reload).
+    scanThemes();
+    if (m_themeIndex < 0 || m_themeIndex >= (int)m_themes.size()) {
+        // Work out which theme the current colours belong to.
+        m_themeIndex = matchThemeByColors();
+    }
+
+    // Layouts: re-read every time (cheap) so new .layout/.png files show up.
+    scanLayouts();
+
+    // Re-resolve the current layout by name (custom files may have been
+    // added or removed since the last scan).
+    if (!m_savedLayoutName.empty()) {
+        for (int i = 0; i < (int)m_customLayouts.size(); ++i) {
+            if (m_customLayouts[i].name == m_savedLayoutName) {
+                m_layoutIndex = LayoutCount + i;
+                break;
+            }
+        }
+    }
+    if (m_layoutIndex >= LayoutCount + (int)m_customLayouts.size()) {
+        m_layoutIndex = 0;
+    }
+
+    scanDemos();
+}
+
+void EngineSimApplication::scanDemos() {
+    namespace fs = std::filesystem;
+    m_demos.clear();
+
+    std::error_code ec;
+    const fs::path demoDir = fs::path(m_assetPath) / "engines" / "turbo-mod-demos";
+
+    std::vector<fs::path> files;
+    for (fs::directory_iterator it(demoDir, ec), end;
+        !ec && it != end;
+        it.increment(ec))
+    {
+        if (it->path().extension() == ".mr") files.push_back(it->path());
+    }
+    std::sort(files.begin(), files.end());
+
+    for (const fs::path &file : files) {
+        DemoEntry entry;
+        entry.file = file.filename().string();
+        entry.name = file.stem().string();
+
+        std::error_code pathEc;
+        const fs::path canonical = fs::weakly_canonical(file, pathEc);
+        entry.path = pathEc ? file.generic_string() : canonical.generic_string();
+
+        // Display name: the engine's `name: "..."` in the script.
+        std::ifstream in(file);
+        std::string line;
+        while (std::getline(in, line)) {
+            const size_t pos = line.find("name:");
+            if (pos == std::string::npos) continue;
+
+            const size_t q0 = line.find('"', pos);
+            if (q0 == std::string::npos) continue;
+
+            const size_t q1 = line.find('"', q0 + 1);
+            if (q1 == std::string::npos) continue;
+
+            entry.name = line.substr(q0 + 1, q1 - q0 - 1);
+            break;
+        }
+
+        m_demos.push_back(entry);
+    }
+}
+
+bool EngineSimApplication::loadDemoByIndex(int index) {
+    scanDemos();
+    if (index < 0 || index >= (int)m_demos.size()) return false;
+
+    const std::string path = m_demos[index].path;
+    const std::string name = m_demos[index].name;
+    const int count = (int)m_demos.size();
+
+    if (loadEngineScriptFile(path)) {
+        if (m_infoCluster != nullptr) {
+            m_infoCluster->setLogMessage("DEMO " + std::to_string(index + 1) + "/"
+                + std::to_string(count) + ": " + name);
+        }
+        m_screen = 0;
+        return true;
+    }
+
+    if (m_infoCluster != nullptr) {
+        m_infoCluster->setLogMessage("FAILED TO LOAD DEMO: " + name);
+    }
+    return false;
+}
+
 void EngineSimApplication::scanLayouts() {
     namespace fs = std::filesystem;
+    destroyLayoutThumbnails();
     m_customLayouts.clear();
     m_customLayoutsScanned = true;
 
@@ -1410,6 +1739,17 @@ void EngineSimApplication::scanLayouts() {
         CustomLayout layout;
         layout.name = NameFromStem(file.stem().string());
         layout.file = file.filename().string();
+
+        // PNG preview thumbnail: <stem>.png next to the .layout (shown on the
+        // STYLE screen instead of the schematic).
+        {
+            std::error_code thumbEc;
+            const fs::path thumbPath =
+                file.parent_path() / (file.stem().string() + ".png");
+            if (fs::is_regular_file(thumbPath, thumbEc)) {
+                layout.thumbFile = thumbPath.filename().string();
+            }
+        }
 
         std::ifstream in(file);
         if (!in.is_open()) continue;
@@ -1449,6 +1789,21 @@ void EngineSimApplication::scanLayouts() {
                 o.hidden = (token == "hide");
                 layout.overrides.push_back(o);
             }
+            else if (token == "color") {
+                // color <id> 0xRRGGBB: per-element accent colour (v1.7.0).
+                std::string id, value;
+                if (!(ss >> id >> value)) continue;
+
+                const int el = FindDashElementId(id);
+                if (el < 0) continue;
+
+                const unsigned long rgb = std::strtoul(value.c_str(), nullptr, 16);
+                LayoutOverride o;
+                o.element = el;
+                o.hasAccent = true;
+                o.accent = (int)(rgb & 0xFFFFFF);
+                layout.overrides.push_back(o);
+            }
         }
 
         m_customLayouts.push_back(layout);
@@ -1465,6 +1820,35 @@ bool EngineSimApplication::resolveDashElement(DashElement id, Bounds *bounds) co
             .verticalSplit(o.y, o.y + o.h);
     }
     return true;
+}
+
+bool EngineSimApplication::getDashAccent(DashElement id, ysVector *color) const {
+    const DashElementOverride &o = m_elementOverrides[(int)id];
+    if (!o.hasAccent) return false;
+
+    if (color != nullptr) *color = o.accentColor;
+    return true;
+}
+
+ysVector EngineSimApplication::resolveDashColor(DashElement id) const {
+    const DashElementOverride &o = m_elementOverrides[(int)id];
+    return o.hasAccent ? o.accentColor : m_foreground;
+}
+
+void EngineSimApplication::applyDashAccent(DashElement id, UiElement *element) const {
+    if (element == nullptr) return;
+
+    const DashElementOverride &o = m_elementOverrides[(int)id];
+    if (o.hasAccent) element->setAccentOverride(true, o.accentColor);
+    else element->setAccentOverride(false, ysVector());
+}
+
+void EngineSimApplication::drawUiImage(
+    ysTexture *texture,
+    float x0, float y0, float x1, float y1,
+    float alpha)
+{
+    m_imageRenderer.draw(texture, x0, y0, x1, y1, alpha);
 }
 
 void EngineSimApplication::cycleDemoEngine(int direction) {
@@ -1522,9 +1906,14 @@ void EngineSimApplication::updateDragTimer(double dt) {
     if (m_vehicle == nullptr || m_iceEngine == nullptr) return;
     if (m_infoCluster == nullptr) return;
 
+    m_timerClock += dt;
+
     const double speed = m_vehicle->getSpeed();          // m/s
     const double speedKmh = speed * 3.6;
     const double speedMph = speedKmh / 1.609344;
+
+    // v1.7.0: 60-0 mph braking test (runs independently of the drag run).
+    updateBrakingTest(dt, speedMph);
 
     if (!m_dragRunActive) {
         // A run starts when the car pulls away from rest.
@@ -1545,10 +1934,31 @@ void EngineSimApplication::updateDragTimer(double dt) {
     const double distance =
         m_vehicle->getTravelledDistance() - m_dragStartDistance;
 
-    char buffer[64];
+    char buffer[128];
     if (m_dragTime60 < 0.0 && speedMph >= 60.0) {
         m_dragTime60 = m_dragRunTime;
-        snprintf(buffer, sizeof(buffer), "0-60 MPH: %.2f S", m_dragTime60);
+
+        // Personal-best ghost (v1.7.0): compare against the best 0-60.
+        if (m_pbZeroSixty > 0.0) {
+            const double delta = m_dragTime60 - m_pbZeroSixty;
+            if (delta < 0.0) {
+                snprintf(buffer, sizeof(buffer),
+                    "0-60 MPH: %.2f S  NEW PB (%+.2f)", m_dragTime60, delta);
+                m_pbZeroSixty = m_dragTime60;
+                savePersonalBests();
+            }
+            else {
+                snprintf(buffer, sizeof(buffer),
+                    "0-60 MPH: %.2f S  (PB %.2f, %+.2f)",
+                    m_dragTime60, m_pbZeroSixty, delta);
+            }
+        }
+        else {
+            m_pbZeroSixty = m_dragTime60;
+            savePersonalBests();
+            snprintf(buffer, sizeof(buffer), "0-60 MPH: %.2f S  (PB SET)",
+                m_dragTime60);
+        }
         m_infoCluster->setLogMessage(buffer);
     }
     if (m_dragTime100 < 0.0 && speedKmh >= 100.0) {
@@ -1560,8 +1970,32 @@ void EngineSimApplication::updateDragTimer(double dt) {
         m_dragQuarterDone = true;
         m_dragTimeQuarter = m_dragRunTime;
         m_dragTrapSpeed = speedKmh;
-        snprintf(buffer, sizeof(buffer), "1/4 MILE: %.2f S @ %.0f KM/H",
-            m_dragTimeQuarter, m_dragTrapSpeed);
+
+        // Personal-best ghost: compare the ET against the best run.
+        if (m_pbQuarterTime > 0.0) {
+            const double delta = m_dragTimeQuarter - m_pbQuarterTime;
+            if (delta < 0.0) {
+                snprintf(buffer, sizeof(buffer),
+                    "1/4 MILE: %.2f S @ %.0f KM/H  NEW PB (%+.2f S)",
+                    m_dragTimeQuarter, m_dragTrapSpeed, delta);
+                m_pbQuarterTime = m_dragTimeQuarter;
+                m_pbQuarterTrap = m_dragTrapSpeed;
+                savePersonalBests();
+            }
+            else {
+                snprintf(buffer, sizeof(buffer),
+                    "1/4 MILE: %.2f S @ %.0f KM/H  (PB %.2f S, %+.2f)",
+                    m_dragTimeQuarter, m_dragTrapSpeed, m_pbQuarterTime, delta);
+            }
+        }
+        else {
+            m_pbQuarterTime = m_dragTimeQuarter;
+            m_pbQuarterTrap = m_dragTrapSpeed;
+            savePersonalBests();
+            snprintf(buffer, sizeof(buffer),
+                "1/4 MILE: %.2f S @ %.0f KM/H  (PB SET)",
+                m_dragTimeQuarter, m_dragTrapSpeed);
+        }
         m_infoCluster->setLogMessage(buffer);
     }
 
@@ -1571,6 +2005,65 @@ void EngineSimApplication::updateDragTimer(double dt) {
         if (m_dragTime60 > 0.0 || m_dragTime100 > 0.0 || m_dragQuarterDone) {
             writeAccelReport();
         }
+    }
+}
+
+void EngineSimApplication::updateBrakingTest(double dt, double speedMph) {
+    // 60-0 mph braking test (v1.7.0): starts when the speed drops below
+    // 60 mph after having been above it, ends at a standstill.
+    if (!m_brakingActive) {
+        if (speedMph >= 60.0) {
+            m_brakeTestAbove60 = true;
+        }
+        else if (m_brakeTestAbove60 && speedMph < 59.5 && speedMph > 1.0) {
+            m_brakeTestAbove60 = false;
+            m_brakingActive = true;
+            m_brakingStartDistance = m_vehicle->getTravelledDistance();
+            m_brakingStartClock = m_timerClock;
+        }
+        return;
+    }
+
+    // Aborted: the car sped back up over 60 mph.
+    if (speedMph >= 60.0) {
+        m_brakingActive = false;
+        m_brakeTestAbove60 = true;
+        return;
+    }
+
+    if (speedMph < 0.5) {
+        m_brakingActive = false;
+        m_brakingDistance = m_vehicle->getTravelledDistance() - m_brakingStartDistance;
+        m_brakingTime = m_timerClock - m_brakingStartClock;
+
+        char buffer[128];
+        if (m_pbBraking > 0.0) {
+            const double delta = m_brakingDistance - m_pbBraking;
+            if (delta < 0.0) {
+                snprintf(buffer, sizeof(buffer),
+                    "60-0 MPH: %.1f M (%.1f S)  NEW PB (%+.1f M)",
+                    m_brakingDistance, m_brakingTime, delta);
+                m_pbBraking = m_brakingDistance;
+                savePersonalBests();
+            }
+            else {
+                snprintf(buffer, sizeof(buffer),
+                    "60-0 MPH: %.1f M (%.1f S)  (PB %.1f M, %+.1f)",
+                    m_brakingDistance, m_brakingTime, m_pbBraking, delta);
+            }
+        }
+        else {
+            m_pbBraking = m_brakingDistance;
+            savePersonalBests();
+            snprintf(buffer, sizeof(buffer),
+                "60-0 MPH: %.1f M (%.1f S)  (PB SET)",
+                m_brakingDistance, m_brakingTime);
+        }
+        if (m_infoCluster != nullptr) {
+            m_infoCluster->setLogMessage(buffer);
+        }
+
+        writeBrakingReport();
     }
 }
 
@@ -1628,7 +2121,131 @@ void EngineSimApplication::writeAccelReport() {
     else {
         out << "1/4 mile   : n/a\n";
     }
+
+    // v1.7.0: personal bests (drag ghost) at the bottom of the report.
     out << "\n";
+    if (m_pbZeroSixty > 0.0) out << "PB 0-60 mph : " << m_pbZeroSixty << " s\n";
+    if (m_pbQuarterTime > 0.0) {
+        out << "PB 1/4 mile : " << m_pbQuarterTime << " s @ "
+            << std::setprecision(1) << m_pbQuarterTrap << " km/h\n";
+    }
+    if (m_pbBraking > 0.0) {
+        out << "PB 60-0 mph : " << std::setprecision(1) << m_pbBraking << " m\n";
+    }
+    out << "\n";
+}
+
+// v1.7.0: 60-0 mph braking test result, appended to the same accel report.
+void EngineSimApplication::writeBrakingReport() {
+    if (m_iceEngine == nullptr) return;
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+
+    const fs::path enginePath = fs::weakly_canonical(
+        fs::path(getEngineScriptPath()), ec);
+    if (ec || enginePath.empty()) return;
+
+    const fs::path outPath = enginePath.parent_path()
+        / (enginePath.stem().string() + "_accel.txt");
+
+    std::ofstream out(outPath, std::ios::app);
+    if (!out.is_open()) return;
+
+    char timeBuffer[64] = "";
+    const std::time_t now = std::time(nullptr);
+    std::tm localTime = {};
+#ifdef _MSC_VER
+    localtime_s(&localTime, &now);
+#else
+    localTime = *std::localtime(&now);
+#endif
+    std::strftime(timeBuffer, sizeof(timeBuffer), "%Y-%m-%d %H:%M:%S",
+        &localTime);
+
+    out << "ES2D TURBO VERSION v" << s_buildVersion
+        << " - BRAKING TEST\n";
+    out << "Engine  : " << m_iceEngine->getName() << "\n";
+    out << "Date    : " << timeBuffer << "\n";
+    out << std::fixed << std::setprecision(1);
+    out << "60-0 mph  : " << m_brakingDistance << " m";
+    out << std::setprecision(2);
+    out << " (" << m_brakingTime << " s)\n";
+    if (m_pbBraking > 0.0) {
+        out << std::setprecision(1);
+        out << "PB 60-0   : " << m_pbBraking << " m\n";
+    }
+    out << "\n";
+}
+
+// --- v1.7.0: personal bests file (<engine>_pb.txt) ---------------------------
+// Plain key=value lines saved next to the engine script:
+//   quarter_time=12.345   quarter_trap_kmh=185.2
+//   zero_to_sixty=4.21    braking_60_0_m=34.5
+
+bool EngineSimApplication::loadPersonalBests() {
+    m_pbQuarterTime = -1.0;
+    m_pbQuarterTrap = -1.0;
+    m_pbZeroSixty = -1.0;
+    m_pbBraking = -1.0;
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path enginePath = fs::weakly_canonical(
+        fs::path(getEngineScriptPath()), ec);
+    if (ec || enginePath.empty()) return false;
+
+    const fs::path pbPath = enginePath.parent_path()
+        / (enginePath.stem().string() + "_pb.txt");
+
+    std::ifstream in(pbPath);
+    if (!in.is_open()) return false;
+
+    std::string line;
+    while (std::getline(in, line)) {
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+
+        const std::string key = line.substr(0, eq);
+        const double value = std::atof(line.c_str() + eq + 1);
+
+        if (key == "quarter_time") m_pbQuarterTime = value;
+        else if (key == "quarter_trap_kmh") m_pbQuarterTrap = value;
+        else if (key == "zero_to_sixty") m_pbZeroSixty = value;
+        else if (key == "braking_60_0_m") m_pbBraking = value;
+    }
+
+    return true;
+}
+
+void EngineSimApplication::savePersonalBests() {
+    if (m_pbQuarterTime <= 0.0 && m_pbZeroSixty <= 0.0 && m_pbBraking <= 0.0) {
+        return;
+    }
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path enginePath = fs::weakly_canonical(
+        fs::path(getEngineScriptPath()), ec);
+    if (ec || enginePath.empty()) return;
+
+    const fs::path pbPath = enginePath.parent_path()
+        / (enginePath.stem().string() + "_pb.txt");
+
+    std::ofstream out(pbPath, std::ios::out);
+    if (!out.is_open()) return;
+
+    out << "# ES2D Turbo Version personal bests - written by the game\n";
+    out << std::fixed << std::setprecision(3);
+    if (m_pbZeroSixty > 0.0) out << "zero_to_sixty=" << m_pbZeroSixty << "\n";
+    if (m_pbQuarterTime > 0.0) {
+        out << "quarter_time=" << m_pbQuarterTime << "\n";
+        out << std::setprecision(2) << "quarter_trap_kmh=" << m_pbQuarterTrap << "\n";
+        out << std::setprecision(3);
+    }
+    if (m_pbBraking > 0.0) {
+        out << std::setprecision(2) << "braking_60_0_m=" << m_pbBraking << "\n";
+    }
 }
 
 void EngineSimApplication::updateTestDriver(double dt) {
@@ -2161,6 +2778,9 @@ bool EngineSimApplication::loadEngineScriptFile(const std::string &scriptPath) {
     m_loadedEngineScript = chosen.string();
     m_settingsDirty = true;
 
+    // v1.7.0: load this engine's personal bests (drag ghost).
+    loadPersonalBests();
+
     return true;
 }
 
@@ -2676,13 +3296,8 @@ void EngineSimApplication::processEngineInput() {
         }
     }
 
-    // [F4] cycle the theme, [F5] cycle the layout.
-    if (m_engine.ProcessKeyDown(ysKey::Code::F4)) {
-        cycleTheme();
-    }
-    if (m_engine.ProcessKeyDown(ysKey::Code::F5)) {
-        cycleLayout();
-    }
+    // [F4] / [F5] theme & layout cycling was replaced by the STYLE screen in
+    // v1.7.0 (STYLE button on the dash, or [Tab]).
 
     // Consequences pack status messages (only on the rising edge).
     {
@@ -2944,6 +3559,7 @@ void EngineSimApplication::renderScene() {
     m_shaders.CalculateUiCamera(screenWidth, screenHeight);
 
     if (m_screen == 0) {
+
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
         m_windowBounds = windowBounds;
         m_hasWindowBounds = true;
@@ -2961,7 +3577,11 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
 
         // Per-element overrides: only custom layouts use them.
         for (int i = 0; i < (int)DashElement::Count; ++i) {
@@ -2989,11 +3609,40 @@ void EngineSimApplication::renderScene() {
                     t.hidden = false;
                     t.x = o.x; t.y = o.y; t.w = o.w; t.h = o.h;
                 }
+                else if (o.hasAccent) {
+                    // `color <id> 0xRRGGBB` (v1.7.0 accent colour override).
+                    t.hasAccent = true;
+                    t.accentColor = ysColor::srgbiToLinear(o.accent);
+                }
                 else {
                     t.hidden = o.hidden;
                 }
             }
+
+            // Children inherit their cluster's accent colour unless they
+            // have one of their own.
+            for (const DashElementName &e : DashElementNames) {
+                const int parent = DashElementParent(e.id);
+                if (parent < 0) continue;
+
+                DashElementOverride &t = m_elementOverrides[(int)e.id];
+                const DashElementOverride &pt = m_elementOverrides[parent];
+                if (!t.hasAccent && pt.hasAccent) {
+                    t.hasAccent = true;
+                    t.accentColor = pt.accentColor;
+                }
+            }
         }
+
+        // Accent colours of the block-level elements (the clusters apply the
+        // child accents in their own render functions).
+        applyDashAccent(DashElement::EngineView, m_engineView);
+        applyDashAccent(DashElement::RightCluster, m_rightGaugeCluster);
+        applyDashAccent(DashElement::OscCluster, m_oscCluster);
+        applyDashAccent(DashElement::PerfCluster, m_performanceCluster);
+        applyDashAccent(DashElement::LoadCluster, m_loadSimulationCluster);
+        applyDashAccent(DashElement::MixerCluster, m_mixerCluster);
+        applyDashAccent(DashElement::InfoCluster, m_infoCluster);
 
         auto applyClusterBounds = [this](int element, const Bounds &bounds) {
             switch (element) {
@@ -3054,38 +3703,47 @@ void EngineSimApplication::renderScene() {
                 .verticalSplit(o.y, o.y + o.h));
         }
 
-        // LOAD ENGINE / KEYBINDS live in the info cluster when it is shown.
+        // LOAD ENGINE / KEYBINDS / STYLE / DEMOS / IMPORT THEME / IMPORT
+        // LAYOUT live in the info cluster when it is shown.
         if (m_infoCluster->isVisible()) {
             Grid infoGrid;
             infoGrid.h_cells = 6;
             infoGrid.v_cells = 4;
             const Bounds titleBounds = infoGrid.get(m_infoCluster->m_bounds, 1, 0, 5, 2);
             // Place the buttons in the empty area right of the sub-title lines,
-            // below the large "ENGINE SIMULATOR" title text. Four buttons in a
-            // 2x2 grid: LOAD ENGINE | KEYBINDS on top, IMPORT THEME |
-            // IMPORT LAYOUT below.
+            // below the large "ENGINE SIMULATOR" title text. Six buttons
+            // (v1.7.0: STYLE and DEMOS added) in a 3x2 grid: LOAD ENGINE |
+            // KEYBINDS / STYLE | DEMOS / IMPORT THEME | IMPORT LAYOUT.
             const Bounds buttonArea =
-                titleBounds.verticalSplit(0.0f, 0.55f).horizontalSplit(0.62f, 1.0f);
-            const Bounds buttonRowTop = buttonArea.verticalSplit(0.52f, 1.0f);
-            const Bounds buttonRowBottom = buttonArea.verticalSplit(0.0f, 0.48f);
+                titleBounds.verticalSplit(0.0f, 0.60f).horizontalSplit(0.62f, 1.0f);
+            const Bounds buttonRowTop = buttonArea.verticalSplit(0.67f, 1.0f);
+            const Bounds buttonRowMid = buttonArea.verticalSplit(0.335f, 0.665f);
+            const Bounds buttonRowBottom = buttonArea.verticalSplit(0.0f, 0.33f);
 
             m_loadEngineButton->m_bounds =
-                buttonRowTop.horizontalSplit(0.0f, 0.48f).inset(3.0f);
+                buttonRowTop.horizontalSplit(0.0f, 0.48f).inset(2.0f);
             m_loadEngineButton->setActive(true);
             m_keybindsButton->m_bounds =
-                buttonRowTop.horizontalSplit(0.52f, 1.0f).inset(3.0f);
+                buttonRowTop.horizontalSplit(0.52f, 1.0f).inset(2.0f);
             m_keybindsButton->setActive(true);
+            m_styleButton->m_bounds =
+                buttonRowMid.horizontalSplit(0.0f, 0.48f).inset(2.0f);
+            m_styleButton->setActive(true);
+            m_demoButton->m_bounds =
+                buttonRowMid.horizontalSplit(0.52f, 1.0f).inset(2.0f);
+            m_demoButton->setActive(true);
             m_importThemeButton->m_bounds =
-                buttonRowBottom.horizontalSplit(0.0f, 0.48f).inset(3.0f);
+                buttonRowBottom.horizontalSplit(0.0f, 0.48f).inset(2.0f);
             m_importThemeButton->setActive(true);
             m_importLayoutButton->m_bounds =
-                buttonRowBottom.horizontalSplit(0.52f, 1.0f).inset(3.0f);
+                buttonRowBottom.horizontalSplit(0.52f, 1.0f).inset(2.0f);
             m_importLayoutButton->setActive(true);
         }
 
         if (m_oscCluster->isVisible()) {
             m_oscCluster->activate();
         }
+
     }
     else if (m_screen == 1) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
@@ -3105,7 +3763,11 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
     }
     else if (m_screen == 2) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
@@ -3130,7 +3792,11 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
     }
     else if (m_screen == 3) {
         // Keybinds screen: one page listing every key binding.
@@ -3150,10 +3816,68 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
 
         m_keybindsPanel->m_bounds = windowBounds;
         m_keybindsPanel->activate();
         m_keybindsPanel->setActive(true);
+    }
+    else if (m_screen == 4) {
+        // STYLE screen (v1.7.0): every theme and layout as a clickable card.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_demoPanel->setActive(false);
+
+        m_stylePanel->m_bounds = windowBounds;
+        m_stylePanel->activate();
+        m_stylePanel->setActive(true);
+    }
+    else if (m_screen == 5) {
+        // DEMOS screen (v1.7.0): the demo engine browser.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+
+        m_demoPanel->m_bounds = windowBounds;
+        m_demoPanel->activate();
+        m_demoPanel->setActive(true);
     }
 
     const float cameraAspectRatio =
@@ -3210,7 +3934,11 @@ void EngineSimApplication::refreshUserInterface() {
     m_keybindsButton = m_uiManager.getRoot()->addElement<KeybindsButton>();
     m_importThemeButton = m_uiManager.getRoot()->addElement<ImportThemeButton>();
     m_importLayoutButton = m_uiManager.getRoot()->addElement<ImportLayoutButton>();
+    m_styleButton = m_uiManager.getRoot()->addElement<StyleButton>();
+    m_demoButton = m_uiManager.getRoot()->addElement<DemoButton>();
     m_keybindsPanel = m_uiManager.getRoot()->addElement<KeybindsPanel>();
+    m_stylePanel = m_uiManager.getRoot()->addElement<StylePanel>();
+    m_demoPanel = m_uiManager.getRoot()->addElement<DemoPanel>();
 
     m_infoCluster->setEngine(m_iceEngine);
     m_rightGaugeCluster->m_simulator = m_simulator;

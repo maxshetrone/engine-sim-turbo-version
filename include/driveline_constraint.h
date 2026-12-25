@@ -69,10 +69,14 @@ class DrivelineConstraint : public atg_scs::Constraint {
         // Tire grip torque limit in the driveline frame. Returns DBL_MAX
         // when the vehicle body has no valid reflected inertia (e.g. in
         // neutral before a gear was ever engaged). With a system state the
-        // normal load includes longitudinal weight transfer:
-        //   N / (m g) = weight_transfer_bias + (center_of_mass / wheel_base) * a/g
-        // (weight_transfer_bias = share of the weight on the driven axle at
-        // rest, default 1.0 = everything; center_of_mass = CG height).
+        // normal load includes longitudinal weight transfer, by drivetrain
+        // layout (v1.7.0: rwd / fwd / awd):
+        //   rwd: N / (m g) = bias + (center_of_mass / wheel_base) * a/g
+        //   fwd: N / (m g) = bias - (center_of_mass / wheel_base) * a/g
+        //   awd: N / (m g) = 1 (every wheel is driven)
+        // (bias = weight_transfer_bias, the share of the weight on the driven
+        // axle at rest: 0 = auto -> 1.0 for rwd/awd, 0.62 for fwd;
+        // center_of_mass = CG height).
         double computeGripTorque(
             bool slipping,
             const atg_scs::SystemState *state = nullptr) const;

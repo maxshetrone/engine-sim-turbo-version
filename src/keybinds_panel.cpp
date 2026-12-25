@@ -35,7 +35,8 @@ KeybindsPanel::KeybindsPanel() {
 
     // Audio / view / system keys (right column)
     m_systemKeys = {
-        { "TAB", "Switch screen (dash / engine / tach / keybinds)" },
+        { "TAB", "Switch screen (dash / engine / tach / keybinds / style / demos)" },
+        { "STYLE / DEMOS", "Dash buttons: pick theme, layout or demo engine" },
         { "Z + WHEEL", "Volume" },
         { "X + WHEEL", "Exhaust reverb (convolution)" },
         { "C + WHEEL", "High-frequency gain" },
@@ -45,8 +46,6 @@ KeybindsPanel::KeybindsPanel() {
         { "M / ,", "Render layer: next / previous" },
         { "1 - 5  (hold)", "Slow motion: 1/10 ... 1/1000 speed" },
         { "F1 / F2", "Rotate engine view (F3 = reset)" },
-        { "F4", "Next theme" },
-        { "F5", "Next layout" },
         { "F", "Fullscreen on / off" },
         { "INSERT", "Start / stop video recording" },
         { "ESC", "Quit" },

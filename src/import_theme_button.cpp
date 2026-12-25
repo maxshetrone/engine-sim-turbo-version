@@ -5,9 +5,9 @@
 
 ImportThemeButton::ImportThemeButton() {
     m_text = "IMPORT THEME";
-    // Shares the info panel button area with the other three buttons, so the
-    // text has to fit in a quarter of it.
-    m_fontSize = 12.0f;
+    // Shares the info panel button area with the other five buttons (3x2
+    // grid), so the text has to fit in one cell.
+    m_fontSize = 11.0f;
 }
 
 ImportThemeButton::~ImportThemeButton() {

@@ -27,6 +27,7 @@ Vehicle::Vehicle() {
     m_track = 0;
     m_centerOfMass = 0;
     m_weightTransferBias = 0;
+    m_driveLayout = DriveLayout::Rwd;
     m_brake = 0;
 }
 
@@ -56,7 +57,15 @@ void Vehicle::initialize(const Parameters &params) {
     m_wheelBase = params.wheelBase;
     m_track = params.track;
     m_centerOfMass = params.centerOfMass;
+
+    // v1.7.0: weight_transfer_bias 0 = auto by the drivetrain layout
+    // (RWD 1.0, FWD ~0.62 front weight share, AWD 1.0).
+    m_driveLayout = params.driveLayout;
     m_weightTransferBias = params.weightTransferBias;
+    if (m_weightTransferBias <= 0.0) {
+        m_weightTransferBias =
+            (m_driveLayout == DriveLayout::Fwd) ? 0.62 : 1.0;
+    }
 
     m_brake = 0.0;
     m_tractionControl = params.tractionControl;

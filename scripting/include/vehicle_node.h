@@ -45,6 +45,9 @@ namespace es_script {
             addInput("center_of_mass", &m_parameters.centerOfMass);
             addInput("weight_transfer_bias", &m_parameters.weightTransferBias);
 
+            // Drivetrain layout (v1.7.0): 0 = rwd (default), 1 = fwd, 2 = awd.
+            addInput("drivetrain_layout", &m_drivetrainLayout);
+
             // Traction control strength (0 = off, 0.5 = half, 1 = full)
             addInput("traction_control", &m_parameters.tractionControl);
 
@@ -56,9 +59,21 @@ namespace es_script {
             // Read inputs
             readAllInputs();
 
+            // Drivetrain layout number -> enum (v1.7.0): 0 rwd, 1 fwd, 2 awd.
+            const int layout = (int)(m_drivetrainLayout + 0.5);
+            if (layout == 1) {
+                m_parameters.driveLayout = Vehicle::DriveLayout::Fwd;
+            }
+            else if (layout == 2) {
+                m_parameters.driveLayout = Vehicle::DriveLayout::Awd;
+            }
+            else {
+                m_parameters.driveLayout = Vehicle::DriveLayout::Rwd;
+            }
         }
 
         Vehicle::Parameters m_parameters;
+        double m_drivetrainLayout = 0.0;
     };
 
 } /* namespace es_script */

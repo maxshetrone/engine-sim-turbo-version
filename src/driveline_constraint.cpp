@@ -39,26 +39,37 @@ double DrivelineConstraint::computeGripTorque(
         : m_vehicle->getCoeffStaticFriction();
     if (mu <= 0.0) return DBL_MAX;
 
-    // Weight transfer: the normal load on the driven axle is the static
-    // share (weight_transfer_bias) plus the longitudinal transfer
-    // (CG height / wheelbase) * a/g. Accelerating loads the driven axle,
-    // braking unloads it.
-    double loadFactor = m_vehicle->getWeightTransferBias();
-    if (state != nullptr) {
-        const int iV = vehicleBody->index;
-        const double wheelBase = m_vehicle->getWheelBase();
-        const double cgHeight = m_vehicle->getCenterOfMass();
-        if (iV >= 0 && iV < state->n
-            && wheelBase > 1.0e-6 && cgHeight > 0.0)
-        {
-            // Forward motion is negative rotation: forward acceleration is a
-            // negative angular acceleration of the reflected car.
-            const double f = std::sqrt(I / m);
-            const double accelG = (-state->a_theta[iV] * f) / 9.81;
-            loadFactor += (cgHeight / wheelBase) * accelG;
+    // Weight transfer (v1.7.0: by drivetrain layout):
+    //   RWD - the normal load on the driven axle is the static share
+    //         (weight_transfer_bias) plus the longitudinal transfer
+    //         (CG height / wheelbase) * a/g: accelerating loads the rear,
+    //         braking unloads it.
+    //   FWD - the front axle drives, so acceleration UNLOADS it: the
+    //         transfer term is subtracted (braking loads the front).
+    //   AWD - every wheel is driven: the whole weight grips (factor 1).
+    const Vehicle::DriveLayout layout = m_vehicle->getDriveLayout();
+    double loadFactor = 1.0;
+    if (layout != Vehicle::DriveLayout::Awd) {
+        loadFactor = m_vehicle->getWeightTransferBias();
+        if (state != nullptr) {
+            const int iV = vehicleBody->index;
+            const double wheelBase = m_vehicle->getWheelBase();
+            const double cgHeight = m_vehicle->getCenterOfMass();
+            if (iV >= 0 && iV < state->n
+                && wheelBase > 1.0e-6 && cgHeight > 0.0)
+            {
+                // Forward motion is negative rotation: forward acceleration
+                // is a negative angular acceleration of the reflected car.
+                const double f = std::sqrt(I / m);
+                const double accelG = (-state->a_theta[iV] * f) / 9.81;
+                const double transfer = (cgHeight / wheelBase) * accelG;
+
+                if (layout == Vehicle::DriveLayout::Fwd) loadFactor -= transfer;
+                else loadFactor += transfer;
+            }
         }
+        loadFactor = std::fmin(1.8, std::fmax(0.05, loadFactor));
     }
-    loadFactor = std::fmin(1.8, std::fmax(0.05, loadFactor));
 
     return mu * 9.81 * std::sqrt(m * I) * loadFactor;
 }

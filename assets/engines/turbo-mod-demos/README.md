@@ -19,6 +19,8 @@ spool-up / whine).
 | `11_compound_turbo_v6.mr` | Generic 60° V6 | Compound turbos — low-pressure + high-pressure turbo in series (pressure ratios multiply), water-air intercooler, external wastegate | `compound_turbo: compound_turbo(...)`, `intercooler_water_air: true` |
 | `09_thermal_and_exhaust.mr` | Generic 60° V6 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
 | `12_2jz_nitrous.mr` | 2JZ I6 | Twin-scroll turbo + **nitrous** (`nitrous(...)`) — `[N6]` arm, hold `[N7]` spray; try it with `[N8]` test driver | nitrous |
+| `13_2jz_awd_launch.mr` | 2JZ I6 | **AWD launch** (new in v1.7.0) — `drivetrain_layout: 2`: every wheel is driven, the whole weight grips (load factor 1), no wheelspin; try `[N8]` for a launch + braking run with the personal-best ghost | `vehicle(drivetrain_layout: 2, ...)` |
+| `14_2jz_fwd_wheelspin.mr` | 2JZ I6 | **FWD wheelspin** (new in v1.7.0) — `drivetrain_layout: 1`: the front axle drives and acceleration unloads it (bias 0.62 auto) — spins the tires on a hard launch; dial in `traction_control` with `[Left]` / `[Right]` | `vehicle(drivetrain_layout: 1, ...)` |
 
 Superchargers are belt-driven: no spool lag (boost follows rpm instantly).
 Roots / twin-screw build boost roughly linearly with rpm, the centrifugal

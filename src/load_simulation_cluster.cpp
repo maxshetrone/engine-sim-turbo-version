@@ -163,17 +163,27 @@ void LoadSimulationCluster::render() {
     // assets/layouts/*.layout files can move or hide any of them).
     Bounds gearBounds = grid.get(m_bounds, 2, 0);
     if (m_app->resolveDashElement(DashElement::LoadGear, &gearBounds)) {
+        // Accent colour override (v1.7.0) swaps the foreground for this draw.
+        const ysVector savedFg = m_app->getForegroundColor();
+        m_app->setForegroundColor(m_app->resolveDashColor(DashElement::LoadGear));
         drawCurrentGear(gearBounds);
+        m_app->setForegroundColor(savedFg);
     }
 
     Bounds clutchBounds = grid.get(m_bounds, 1, 0);
     if (m_app->resolveDashElement(DashElement::LoadClutch, &clutchBounds)) {
+        const ysVector savedFg = m_app->getForegroundColor();
+        m_app->setForegroundColor(m_app->resolveDashColor(DashElement::LoadClutch));
         drawClutchPressureGauge(clutchBounds);
+        m_app->setForegroundColor(savedFg);
     }
 
     Bounds systemStatusBounds = grid.get(m_bounds, 0, 0);
     if (m_app->resolveDashElement(DashElement::LoadIndicators, &systemStatusBounds)) {
+        const ysVector savedFg = m_app->getForegroundColor();
+        m_app->setForegroundColor(m_app->resolveDashColor(DashElement::LoadIndicators));
         drawSystemStatus(systemStatusBounds);
+        m_app->setForegroundColor(savedFg);
     }
 
     const Bounds dynoSpeedBounds = grid.get(m_bounds, 0, 1);
@@ -182,6 +192,7 @@ void LoadSimulationCluster::render() {
     m_dynoSpeedGauge->m_bounds = dynoSpeedBounds;
     m_dynoSpeedGauge->setVisible(m_app->resolveDashElement(
         DashElement::LoadDynoSpeed, &m_dynoSpeedGauge->m_bounds));
+    m_app->applyDashAccent(DashElement::LoadDynoSpeed, m_dynoSpeedGauge);
 
     Engine *engine = m_simulator->getEngine();
 
@@ -200,6 +211,7 @@ void LoadSimulationCluster::render() {
     m_torqueGauge->m_bounds = torqueBounds;
     m_torqueGauge->setVisible(m_app->resolveDashElement(
         DashElement::LoadTorque, &m_torqueGauge->m_bounds));
+    m_app->applyDashAccent(DashElement::LoadTorque, m_torqueGauge);
 
     const Bounds horsepowerBounds = grid.get(m_bounds, 2, 1);
     m_hpGauge->m_gauge->m_value = m_simulator->m_dyno.m_enabled
@@ -208,6 +220,7 @@ void LoadSimulationCluster::render() {
     m_hpGauge->m_bounds = horsepowerBounds;
     m_hpGauge->setVisible(m_app->resolveDashElement(
         DashElement::LoadPower, &m_hpGauge->m_bounds));
+    m_app->applyDashAccent(DashElement::LoadPower, m_hpGauge);
 
     UiElement::render();
 }

@@ -16,6 +16,9 @@ UiElement::UiElement() {
     m_mouseOver = false;
     m_mouseHeld = false;
     m_visible = true;
+
+    m_accentSet = false;
+    m_accentColor = ysMath::LoadVector(1.0f, 1.0f, 1.0f, 1.0f);
 }
 
 UiElement::~UiElement() {
@@ -43,7 +46,19 @@ void UiElement::update(float dt) {
 
 void UiElement::render() {
     for (UiElement *child : m_children) {
-        if (child->isVisible()) child->render();
+        if (!child->isVisible()) continue;
+
+        // v1.7.0: a child with an accent colour override draws its whole
+        // subtree with the override in place of the theme foreground colour.
+        if (child->m_accentSet && m_app != nullptr) {
+            const ysVector saved = m_app->getForegroundColor();
+            m_app->setForegroundColor(child->m_accentColor);
+            child->render();
+            m_app->setForegroundColor(saved);
+        }
+        else {
+            child->render();
+        }
     }
 }
 

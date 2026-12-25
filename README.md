@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.6.0** — the version string lives in
+**Current release: v1.7.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -95,7 +95,7 @@ repository).
   convolution `[X]`, high-frequency gain `[C]`, low-frequency noise `[V]`,
   high-frequency noise `[B]`, simulation frequency `[N]`, auto-shift `[P]`,
   exhaust cutout `[O]`, the consequences toggle `[J]`, traction control,
-  theme `[F4]`, layout `[F5]`, and the loaded engine. If the saved engine no
+  theme and layout (picked on the STYLE screen), and the loaded engine. If the saved engine no
   longer exists the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no
   engine (pick another engine with LOAD ENGINE).
 - **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
@@ -118,13 +118,14 @@ repository).
   (overboost protection cuts spark above the limit) and `octane` on
   `fuel(...)` (knock drops sparks when the charge pressure/temperature
   outruns the fuel). `[J]` turns the whole pack off/on for tuning.
-- **Themes & layouts (new in v1.4.0, customizable since v1.6.0)** — `[F4]`
-  cycles six built-in color themes (Default, Amateur, Bubble Gum,
-  Minimalistic, Night Vision, Paper) plus your own theme files, and `[F5]`
-  cycles 14 dash layouts (Default, Engine Wall, Dyno Sheet, Half & Half,
-  Engine Top, Right Column, Wide Engine, Center Stage, Left Dash, Bottom
-  Dash, Dyno + Engine, Tiny Tach, Tuner, Tach Only) plus custom layout
-  files — see the v1.6.0 bullets below.
+- **Themes & layouts (new in v1.4.0; customizable since v1.6.0; STYLE screen
+  since v1.7.0)** — six built-in color themes (Default, Amateur, Bubble Gum,
+  Minimalistic, Night Vision, Paper) plus your own theme files, and 14 dash
+  layouts (Default, Engine Wall, Dyno Sheet, Half & Half, Engine Top, Right
+  Column, Wide Engine, Center Stage, Left Dash, Bottom Dash, Dyno + Engine,
+  Tiny Tach, Tuner, Tach Only) plus custom layout files. The **STYLE**
+  screen (dash button or `[Tab]`) shows every theme and layout as a card:
+  click one to apply it (`[F4]`/`[F5]` cycling was removed in v1.7.0).
 - **Demo picker (new in v1.4.0)** — `[` / `]` load the previous/next demo
   engine from `assets/engines/turbo-mod-demos/`.
 - **Dashboard extras (new in v1.4.0)** — EGT (exhaust gas temperature) and
@@ -148,21 +149,25 @@ repository).
   driven-axle weight share, default 1.0) and `center_of_mass` (CG height,
   with `wheel_base`) shift the normal load under acceleration/braking:
   `N/(mg) = bias + (h/L)·a/g`.
-- **Custom themes (new in v1.6.0)** — every `.mr` file in `assets/themes/`
-  is now a selectable theme: `[F4]` cycles all of them (the six stock ones
-  plus your own files, compiled on demand) and the choice is saved **by
+- **Custom themes (new in v1.6.0; listed on the STYLE screen since v1.7.0)**
+  — every `.mr` file in `assets/themes/` is a selectable theme (the six
+  stock ones plus your own files, compiled on demand; recompiled
+  automatically when the folder changed) and the choice is saved **by
   name** in `settings.cfg` (`theme=Night Vision`). A theme file is a script
   with one `public node use_<name>_theme` calling
   `set_application_settings(color_background: ..., ...)` — copy a stock
   theme as a template. The display name comes from the file name
   (`my_theme.mr` -> "My Theme"). A broken theme file is simply skipped; if
   no theme files can be read the built-in palette table is used.
-- **Per-element dash layouts (new in v1.6.0)** — `.layout` text files in
-  `assets/layouts/` join the `[F5]` cycle after the 14 presets. A layout
-  builds on the Default preset and can move/resize or hide any block *or*
-  any individual gauge: `element <id> <x> <y> <w> <h>` (fractions of the
-  window, origin bottom-left), `hide <id>` / `show <id>`. Element ids — the
-  7 blocks (`engine_view`, `right_cluster`, `osc_cluster`, `perf_cluster`,
+- **Per-element dash layouts (new in v1.6.0; on the STYLE screen since
+  v1.7.0)** — `.layout` text files in `assets/layouts/` are listed after the
+  14 presets. A layout builds on the Default preset and can move/resize or
+  hide any block *or* any individual gauge: `element <id> <x> <y> <w> <h>`
+  (fractions of the window, origin bottom-left), `hide <id>` / `show <id>`
+  and `color <id> 0xRRGGBB` (v1.7.0: per-element accent colour — the
+  element draws in that colour instead of the theme foreground; a cluster's
+  accent is inherited by its gauges). Element ids — the 7 blocks
+  (`engine_view`, `right_cluster`, `osc_cluster`, `perf_cluster`,
   `load_cluster`, `mixer_cluster`, `info_cluster`) and the gauges inside
   them (`tach`, `speed`, `ignition`, `throttle`, `afr`, `fuel`, `manifold`,
   `boost`, `air_scfm`, `vol_eff`, `egt`, `backpressure`, `nitrous`,
@@ -172,17 +177,41 @@ repository).
   `mixer_conv`, `mixer_hf_gain`, `mixer_lf_noise`, `mixer_hf_noise`,
   `mixer_level`). Layouts are saved by name (`layout=Race Dash`). Two
   examples ship with the game: `race_dash.layout` and `clean_dash.layout`.
+  A `<name>.png` next to the `.layout` is shown as its thumbnail on the
+  STYLE screen (new in v1.7.0).
 - **IMPORT THEME / IMPORT LAYOUT buttons (new in v1.6.0)** — the info panel
-  now has a 2x2 button grid: LOAD ENGINE | KEYBINDS on top, IMPORT THEME |
-  IMPORT LAYOUT below. Each opens a file dialog, copies the picked `.mr` /
-  `.layout` file into `assets/themes` / `assets/layouts` and applies it
-  immediately (it stays in the F4 / F5 cycle from then on).
-- **ES2D Turbo Designer (new in v1.6.0)** — a free offline single-page web
-  editor for both file types: drag/resize/hide the dash elements on a
-  1920x1080 schematic canvas (clusters carry their gauges), live theme
-  preview, export `.layout` / theme `.mr`, import `.layout`:
-  https://maxshetrone.github.io/es2d-turbo-designer/ — source:
+  has a 3x2 button grid: LOAD ENGINE | KEYBINDS / STYLE | DEMOS / IMPORT
+  THEME | IMPORT LAYOUT (v1.7.0: STYLE and DEMOS added). Each import button
+  opens a file dialog, copies the picked `.mr` / `.layout` file into
+  `assets/themes` / `assets/layouts` and applies it immediately (it shows
+  up on the STYLE screen from then on).
+- **ES2D Turbo Designer (new in v1.6.0, v2 in v1.7.0)** — a free offline
+  single-page web editor for both file types: drag/resize/hide the dash
+  elements on a 1920x1080 schematic canvas (clusters carry their gauges),
+  multi-select, undo/redo, snap guides, per-element accent colours, live
+  theme preview, export `.layout` + preview `.png` + theme `.mr`, import
+  `.layout`: https://maxshetrone.github.io/es2d-turbo-designer/ — source:
   https://github.com/maxshetrone/es2d-turbo-designer.
+- **STYLE screen (new in v1.7.0)** — all themes and layouts on one page of
+  clickable cards: themes show their palette swatches, layouts show a
+  preview (a PNG if one is supplied, otherwise a cluster schematic); the
+  active ones are marked ACTIVE. Click a card to apply it, click outside
+  (or `[Tab]`) to go back. Replaces the old `[F4]` / `[F5]` keys.
+- **DEMOS screen (new in v1.7.0)** — a demo engine browser: every engine in
+  `assets/engines/turbo-mod-demos/` with its script name; click a row to
+  load it (the DEMOS button on the dash, or `[Tab]`).
+- **Personal-best ghost + braking test (new in v1.7.0)** — the drag strip
+  timer remembers your best 0-60 mph, 1/4 mile and 60-0 mph braking per
+  engine (`<engine>_pb.txt`), shows `(PB x, +y)` / `NEW PB` deltas at each
+  mark, and times a **60-0 mph braking test** (distance + time) whenever the
+  car slows from above 60 mph to a stop (the test driver `[N8]` triggers it
+  after every run). The accel report includes the PBs and a BRAKING TEST
+  block.
+- **Drivetrain layouts (new in v1.7.0)** — `drivetrain_layout` on
+  `vehicle(...)`: `0` = RWD (default), `1` = FWD, `2` = AWD. FWD unloads the
+  front axle under acceleration (`weight_transfer_bias` 0 = auto -> 0.62),
+  AWD drives every wheel so the whole weight grips (no wheelspin). Demos
+  13 (AWD launch) and 14 (FWD wheelspin) show it off.
 - **Video recording (new in v1.4.2, audio + colors in v1.4.3)** —
   `[Insert]` starts/stops a video of the game:
   `<game folder>\workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
@@ -206,10 +235,11 @@ repository).
   reaches the redline a report is written next to the engine script as
   `<engine>_dyno.txt`: peak torque, peak power, peak boost, max rpm and a
   table of the sweep every 500 rpm.
-- **Demo engines** — `assets/engines/turbo-mod-demos/` (01–11) plus showcase
+- **Demo engines** — `assets/engines/turbo-mod-demos/` (01–14) plus showcase
   engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R). Demo 10 shows the
   sequential twin-turbo + water-meth + E85 setup, demo 11 the compound
-  two-stage turbo setup.
+  two-stage turbo setup, demo 12 the nitrous 2JZ, demo 13 an AWD launch
+  car and demo 14 a FWD wheelspin car (drivetrain layouts).
 - **Script reference** — [`SCRIPT_REFERENCE.md`](SCRIPT_REFERENCE.md) documents
   every script node / input of this version: default, what it is and what it
   does to the engine.
