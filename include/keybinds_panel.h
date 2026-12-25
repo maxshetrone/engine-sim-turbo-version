@@ -18,6 +18,7 @@ class KeybindsPanel : public UiElement {
         virtual ~KeybindsPanel();
 
         virtual void initialize(EngineSimApplication *app) override;
+        virtual void update(float dt) override;
         virtual void render() override;
         virtual void onMouseClick(const Point &mouseLocal) override;
 

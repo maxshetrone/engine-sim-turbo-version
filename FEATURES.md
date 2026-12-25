@@ -125,8 +125,9 @@ notes of a version (including fixes and internal changes) see
   `hide <id>` for 38 element ids (7 blocks + every gauge inside them) —
   v1.6.0.
 - **STYLE screen** — every theme (swatch cards) and layout (thumbnail cards)
-  as a clickable page, replacing the `[F4]`/`[F5]` cycling keys; themes
-  hot-reload when the folder changes — v1.7.0.
+  as a clickable page: clicking a card applies it and returns to the dash;
+  replaces the `[F4]`/`[F5]` cycling keys; themes hot-reload when the folder
+  changes — v1.7.0 (click fix + auto-return: v1.7.1).
 - **Layout PNG previews** — `<name>.png` next to a `.layout` is shown in
   its STYLE card (textured-quad UI image renderer) — v1.7.0.
 - **Per-element accent colours** — `color <id> 0xRRGGBB` in layout files

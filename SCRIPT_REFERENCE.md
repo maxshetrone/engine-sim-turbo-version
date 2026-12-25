@@ -624,8 +624,9 @@ the saved engine no longer exists the game shows `SAVED ENGINE NOT FOUND:
 defaults.
 
 **Themes & layouts — the STYLE screen (new in v1.7.0):** one page with
-every theme and every layout as a card; click a card to apply it, click
-outside the cards (or `[Tab]`) to go back. Theme cards show the palette
+every theme and every layout as a card; click a card to apply it (the
+screen then returns to the dash, v1.7.1), click outside the cards (or
+`[Tab]`) to go back. Theme cards show the palette
 swatches; layout cards show a preview (a `<name>.png` next to the
 `.layout` if there is one, otherwise a cluster schematic). Opening the
 screen re-scans the folders: themes found in `assets/themes/*.mr`
@@ -775,6 +776,15 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.7.1 — STYLE / DEMOS click fix
+
+- Fixed: clicking a theme or layout card on the STYLE screen, or a demo row
+  on the DEMOS screen, now applies the selection (the panels weren't hooked
+  into the UI hover hit-test in v1.7.0). Clicking the KEYBINDS page also
+  goes back now.
+- Picking a theme or layout returns to the dash automatically, like loading
+  a demo does.
 
 ## What's new in v1.7.0 — customization II: the STYLE screen
 

@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.7.0** — the version string lives in
+**Current release: v1.7.1** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -195,8 +195,9 @@ repository).
 - **STYLE screen (new in v1.7.0)** — all themes and layouts on one page of
   clickable cards: themes show their palette swatches, layouts show a
   preview (a PNG if one is supplied, otherwise a cluster schematic); the
-  active ones are marked ACTIVE. Click a card to apply it, click outside
-  (or `[Tab]`) to go back. Replaces the old `[F4]` / `[F5]` keys.
+  active ones are marked ACTIVE. Click a card to apply it (it returns to
+  the dash automatically), click outside (or `[Tab]`) to go back. Replaces
+  the old `[F4]` / `[F5]` keys.
 - **DEMOS screen (new in v1.7.0)** — a demo engine browser: every engine in
   `assets/engines/turbo-mod-demos/` with its script name; click a row to
   load it (the DEMOS button on the dash, or `[Tab]`).

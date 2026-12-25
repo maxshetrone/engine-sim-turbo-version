@@ -60,6 +60,13 @@ void KeybindsPanel::initialize(EngineSimApplication *app) {
     UiElement::initialize(app);
 }
 
+void KeybindsPanel::update(float dt) {
+    // Mirror the bounds for the hover hit-test (UiElement::mouseOver reads
+    // m_mouseBounds) so clicking anywhere on the page goes back.
+    m_mouseBounds = m_bounds;
+    UiElement::update(dt);
+}
+
 void KeybindsPanel::onMouseClick(const Point &mouseLocal) {
     m_app->closeKeybindsScreen();
 }

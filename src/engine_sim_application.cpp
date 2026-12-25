@@ -44,7 +44,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.7.0";
+std::string EngineSimApplication::s_buildVersion = "1.7.1";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -1481,6 +1481,9 @@ void EngineSimApplication::selectThemeByIndex(int index) {
     applyThemeSettings(m_themes[m_themeIndex].settings);
     m_settingsDirty = true;
 
+    // Picking a card on the STYLE screen returns to the dash (v1.7.1).
+    m_screen = 0;
+
     // Rebuild the UI so every gauge picks up the new palette.
     refreshUserInterface();
 
@@ -1499,6 +1502,9 @@ void EngineSimApplication::selectLayoutByIndex(int index) {
     m_layoutIndex = index;
     m_savedLayoutName = getLayoutName(m_layoutIndex);
     m_settingsDirty = true;
+
+    // Picking a card on the STYLE screen returns to the dash (v1.7.1).
+    m_screen = 0;
 
     if (m_infoCluster != nullptr) {
         m_infoCluster->setLogMessage(std::string("LAYOUT ")

@@ -7,6 +7,23 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.7.1 — 2026-12-26 — STYLE / DEMOS click fix
+
+### Fixed
+- **Clicking a theme/layout card on the STYLE screen or a demo row on the
+  DEMOS screen now applies it.** The two panels were never hooked into the
+  UI hover hit-test (their mouse bounds were never set), so clicks bounced
+  off them — a v1.7.0 regression that made themes, layouts and demos
+  unselectable with the mouse.
+- **KEYBINDS screen: click anywhere now goes back**, as the on-page hint
+  says (same hit-test bug).
+
+### Changed
+- **Picking a theme or layout on the STYLE screen returns to the dash
+  automatically**, just like loading a demo from the DEMOS screen does.
+  `[Tab]` or clicking outside the cards still goes back without changing
+  anything.
+
 ## v1.7.0 — 2026-12-25 — customization II: the STYLE screen
 
 ### Added

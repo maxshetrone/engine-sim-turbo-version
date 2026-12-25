@@ -20,6 +20,14 @@ void StylePanel::initialize(EngineSimApplication *app) {
     UiElement::initialize(app);
 }
 
+void StylePanel::update(float dt) {
+    // The hover hit-test (UiElement::mouseOver) uses m_mouseBounds: the
+    // bounds must be mirrored there every frame, like UiButton does, or
+    // clicks never reach the panel (v1.7.1 fix).
+    m_mouseBounds = m_bounds;
+    UiElement::update(dt);
+}
+
 void StylePanel::setActive(bool active) {
     setVisible(active);
     m_checkMouse = active;
@@ -286,6 +294,12 @@ DemoPanel::~DemoPanel() {
 
 void DemoPanel::initialize(EngineSimApplication *app) {
     UiElement::initialize(app);
+}
+
+void DemoPanel::update(float dt) {
+    // Mirror the bounds for the hover hit-test (see StylePanel::update).
+    m_mouseBounds = m_bounds;
+    UiElement::update(dt);
 }
 
 void DemoPanel::setActive(bool active) {

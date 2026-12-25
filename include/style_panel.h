@@ -8,14 +8,15 @@
 // STYLE screen (m_screen == 4): every theme as a colour-swatch card and
 // every layout as a thumbnail card (a PNG with the same name as the
 // .layout when present, otherwise a cluster schematic). Click a card to
-// apply it; click anywhere else (or [Tab]) to go back. Replaces the old
-// [F4] / [F5] cycling.
+// apply it (it returns to the dash); click anywhere else (or [Tab]) to go
+// back. Replaces the old [F4] / [F5] cycling.
 class StylePanel : public UiElement {
     public:
         StylePanel();
         virtual ~StylePanel();
 
         virtual void initialize(EngineSimApplication *app) override;
+        virtual void update(float dt) override;
         virtual void render() override;
         virtual void onMouseClick(const Point &mouseLocal) override;
 
@@ -51,6 +52,7 @@ class DemoPanel : public UiElement {
         virtual ~DemoPanel();
 
         virtual void initialize(EngineSimApplication *app) override;
+        virtual void update(float dt) override;
         virtual void render() override;
         virtual void onMouseClick(const Point &mouseLocal) override;
 
