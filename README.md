@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.5.0** — the version string lives in
+**Current release: v1.6.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -213,6 +213,9 @@ repository).
 - **Script reference** — [`SCRIPT_REFERENCE.md`](SCRIPT_REFERENCE.md) documents
   every script node / input of this version: default, what it is and what it
   does to the engine.
+- **Feature list** — [`FEATURES.md`](FEATURES.md) lists every feature this
+  fork adds over the original 0.1.12a, grouped by area, with the version each
+  feature landed in (base-game features are not listed).
 
 ## Repository layout
 
@@ -224,6 +227,7 @@ repository).
 | `assets/engines/boxer/`, `assets/engines/kawasaki/` | Showcase engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R) |
 | `SCRIPT_REFERENCE.md` | Every script value of this version, with descriptions |
 | `CHANGELOG.md` | Release notes for every version |
+| `FEATURES.md` | Every feature this fork adds, grouped by area with version tags |
 | `patches/` | Diffs against the original 0.1.12a source, including the piranha build fix |
 | `tools/` | Helper scripts to fetch dependencies and build |
 | `README-upstream.md` | The original Engine Simulator README |
@@ -292,7 +296,7 @@ Delete the file to reset everything to the script defaults.
   `dependencies/submodules/delta-studio/engines/basic/`;
 - `assets/` — engines, themes (`assets/themes/*.mr`), dash layouts (`assets/layouts/*.layout`), sound library (minus `backfire-sounds/unused/`);
 - `es/` — the `.mr` scripting definitions;
-- `README.md`, `LICENSE`, `CHANGELOG.md` and `SCRIPT_REFERENCE.md` at the root.
+- `README.md`, `LICENSE`, `CHANGELOG.md`, `SCRIPT_REFERENCE.md` and `FEATURES.md` at the root.
 
 Source code, `build/` and `dependencies/` are left out, which keeps the zip
 around 55 MB instead of ~170 MB. **The `delta/` folder and `bin/delta.conf`

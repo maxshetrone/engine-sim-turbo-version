@@ -115,6 +115,7 @@ Copy-Item (Join-Path $root "README.md") $stage
 Copy-Item (Join-Path $root "LICENSE") $stage
 Copy-Item (Join-Path $root "CHANGELOG.md") $stage
 Copy-Item (Join-Path $root "SCRIPT_REFERENCE.md") $stage
+Copy-Item (Join-Path $root "FEATURES.md") $stage
 
 Compress-Archive -Path $stage -DestinationPath $zipPath -CompressionLevel Optimal
 

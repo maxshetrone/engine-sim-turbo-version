@@ -1,0 +1,145 @@
+# ES2D Turbo Version — Feature List
+
+Everything below was **added by this fork** on top of Engine Simulator
+v0.1.12a by AngeTheGreat (MIT). Base-game features (dyno, starter, ignition,
+basic turbocharging, oscilloscope, audio synthesizer, …) are not listed.
+
+Each entry carries the version it landed in (`vX.Y.Z`). For the full change
+notes of a version (including fixes and internal changes) see
+[CHANGELOG.md](CHANGELOG.md); for the script inputs see
+[SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
+
+---
+
+## Forced induction & engine physics
+
+- **Superchargers** (roots / twin-screw / centrifugal) and **twincharging**
+  (blower + turbo in series, `twincharged(...)`) — v1.0.0.
+- **Electronic boost control (EBC)** with bypass, gain, response time and
+  per-gear boost targets — v1.0.0.
+- **Flex clutch** (`simulate_flex`, `max_clutch_flex`, `clutch_stiffness`,
+  `clutch_damping` on `transmission(...)`) and **drivetrain flex spring**
+  (`simulate_flex` on `vehicle(...)`) — v1.0.0.
+- **Engine thermal model** — `heat_transfer_coefficient` and
+  `block_temperature` on `engine(...)`, `celcius(...)` helper — v1.0.0.
+- **Exhaust convolution depth** — `convolution` amount on `engine(...)` — v1.0.0.
+- **Sequential twin-turbo** — `sequential_turbo(...)`: primary turbo plus a
+  pre-spooled secondary that joins around `transition_rpm`
+  (`transition_width`, `pre_spool`) — v1.2.0.
+- **Exhaust backpressure & boost creep** — `exhaust_backpressure`,
+  `boost_creep`, `creep_start_rpm` on `turbocharger(...)` — v1.2.0.
+- **External wastegate (screamer pipe)** — `external_wastegate`: loud wastegate
+  sound, halves boost creep — v1.2.0.
+- **Surge tuning** — `surge_threshold`, `surge_strength` — v1.2.0.
+- **Water-methanol injection** — `water_meth(...)`: charge cooling above
+  `start_boost`, tank drains at `spray_rate` — v1.2.0.
+- **Fuel presets with charge cooling** — `charge_cooling` on `fuel(...)`,
+  `pump_gasoline_fuel()`, `race_gas_fuel()`, `e85_fuel()`,
+  `methanol_fuel()` — v1.2.0.
+- **Compressor map physics** — choke (`compressor_choke_flow`), surge line
+  (`compressor_surge_flow`, `ported_shroud`), blow-off valve
+  (`blow_off_valve`) — v1.3.0.
+- **Compound turbos** — `compound_turbo(low_pressure: …, high_pressure: …)` —
+  v1.3.0.
+- **Intercooler heat soak** — `intercooler_heat_soak`,
+  `intercooler_water_air` (water-air cores soak/recover ~2.5× slower) — v1.3.0.
+- **Auto-shift (sequential gearbox mode)** — `auto_shift`, `upshift_rpm`,
+  `downshift_rpm` on `transmission(...)`, `[P]` toggles it live — v1.3.0.
+- **Consequences pack** — `boost_limit` on `engine(...)` (overboost spark
+  cut with hysteresis) and `octane` on `fuel(...)` (knock model: drops sparks
+  when the charge outruns the fuel); `[J]` toggles the pack — v1.4.0.
+- **Wheelspin + traction control** — tire grip limit `mu × m × g × f` with
+  static/dynamic friction (`coeff_static_friction`,
+  `coeff_dynamic_friction`), `traction_control` (0..1) on `vehicle(...)`;
+  `[Left]` / `[Right]` adjust it live — v1.4.0; the TC cuts sparks (not the
+  throttle) sized by tire slip speed — v1.4.1.
+- **Nitrous oxide** — `nitrous(...)` on `engine(...)`: `bottle_mass`,
+  `flow_rate`, `cooling`. `[N6]` arms the bottle, hold `[N7]` to spray
+  (oxygen-rich charge + intake cooling, bottle drains, gauge + `NITROUS EMPTY`
+  log) — v1.5.0.
+- **Weight transfer** — `weight_transfer_bias`, `center_of_mass` (with
+  `wheel_base`): `N/(mg) = bias + (h/L)·a/g` under acceleration/braking —
+  v1.5.0.
+
+## Sounds
+
+- **Backfire / pops sample layer** and **2-step launch loop sound** — v1.0.0.
+- **External wastegate scream** — v1.2.0.
+- **Exhaust cutout `[O]`** — exhaust audio ×1.8, less reverb, ~1.6× more
+  outlet flow — v1.3.0.
+
+## Driving, drag strip & test tools
+
+- **Demo picker** — `[` / `]` load the previous / next engine from
+  `assets/engines/turbo-mod-demos/` — v1.4.0.
+- **Drag strip timer** — starts when the car pulls away from rest: **0-60
+  mph**, **0-100 km/h**, **1/4 mile** (ET + trap speed); appends
+  `<engine>_accel.txt` next to the engine script — v1.5.0.
+- **Test driver `[N8]`** — automatic acceleration run: ignition on, stage in
+  1st at 55% of the redline, clutch dump, auto-shift, brakes to a stop at the
+  1/4 mile — v1.5.0.
+- **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
+  rpm live (100 rpm steps, `[Shift]` = 500) — v1.2.0.
+
+## Dyno
+
+- **Dyno run export** — a pull that reaches the redline writes
+  `<engine>_dyno.txt` next to the engine script (peak torque / power / boost /
+  rpm + a table every 500 rpm) — v1.1.0.
+- **Dyno graph auto-focus** — engaging the dyno `[D]` brings the torque/power
+  graph to the front of the oscilloscope and clears the previous pull — v1.4.0.
+- **Dyno ghost compare `[N9]`** — the previous pull stays as a grey ghost
+  behind the dyno graph — v1.5.0.
+
+## Dash, gauges & visual feedback
+
+- **BOOST gauge** and **turbo visuals** (hub, blade spin, `position_x` /
+  `position_y` / `visual_scale`) — v1.0.0.
+- **Shift light** — the tachometer frame turns orange from 94% of the redline
+  and flashes red from 98.5% — v1.3.0.
+- **EGT (exhaust gas temperature) and BACKPR. (backpressure) gauges** on the
+  right cluster — v1.4.0.
+- **Intercooler sprayer `[I]`** — cools the intercooler heat soak back out —
+  v1.4.0.
+- **NITROUS bottle gauge** — v1.5.0.
+
+## Customization (themes, layouts, designer)
+
+- **Color themes** — six built-in palettes (Default, Amateur, Bubble Gum,
+  Minimalistic, Night Vision, Paper) — v1.4.0 → **custom themes from `.mr`
+  files** in `assets/themes/` (compiled on demand, named from the file name,
+  saved by name) — v1.6.0.
+- **Dash layouts** — 14 built-in presets — v1.4.0 → **per-element `.layout`
+  files** in `assets/layouts/`: `element <id> <x> <y> <w> <h>` /
+  `hide <id>` for 38 element ids (7 blocks + every gauge inside them) —
+  v1.6.0.
+- **Sample layouts** — `race_dash.layout`, `clean_dash.layout` — v1.6.0.
+- **IMPORT THEME / IMPORT LAYOUT buttons** on the dash — pick a file, it is
+  copied into `assets/themes` / `assets/layouts` and applied immediately —
+  v1.6.0.
+- **ES2D Turbo Designer** — free offline web page to design layouts and
+  themes visually and export `.layout` / theme `.mr` files:
+  https://maxshetrone.github.io/es2d-turbo-designer (v1.6.0).
+
+## App & quality of life
+
+- **Keybinds screen** — a KEYBINDS button on the dash (also `[Tab]` cycling
+  through the screens) opens a full page listing every key — v1.3.0.
+- **Settings persistence** — `settings.cfg` next to the exe remembers audio
+  trims, simulation frequency, toggles, traction control, theme, layout and
+  the loaded engine; `SAVED ENGINE NOT FOUND` when it is gone — v1.3.1.
+- **Video recording `[Insert]`** — H.264 1080p **with the game's audio** (AAC
+  mono 44.1 kHz), real-time paced, BT.709 colors matching the screen, saved
+  to `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
+  (FFmpeg based) — v1.4.2, audio + colors in v1.4.3.
+
+## Demo engines & docs
+
+- **Demo engines 01–12** (twin-scroll 2JZ, sequential twin-turbo +
+  water-meth + E85, compound two-stage V6, 2JZ nitrous, …) plus showcase
+  engines (Rally Flat-4 Turbo, Kawasaki Ninja H2R) —
+  `assets/engines/turbo-mod-demos/`.
+- **SCRIPT_REFERENCE.md** — every script node / input of this version — v1.2.0.
+- **CHANGELOG.md** — full change notes per version — v1.3.0.
+- **FEATURES.md** — this file (added in v1.7.0).
+
