@@ -114,8 +114,11 @@ class Turbocharger {
             double spoolVolume = 1.0;
             double flutterVolume = 1.0;
 
-            double whistleMinFrequency = 450.0;
-            double whistleMaxFrequency = 3600.0;
+            // Whistle pitch range (Hz): the frequency at zero spool / idle
+            // (min) and at full spool / full boost rpm (max). Kept low so the
+            // turbo / blower whine sounds round instead of shrill.
+            double whistleMinFrequency = 250.0;
+            double whistleMaxFrequency = 1500.0;
             double whistlePitchScale = 1.0;
             double surgeFrequency = 15.0;
             double surgeDecayTime = 0.45 * units::sec;

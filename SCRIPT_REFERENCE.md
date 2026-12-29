@@ -231,7 +231,7 @@ Audio:
 | `wastegate_volume` | `0.15` | wastegate bleed (×6 louder with `external_wastegate`) |
 | `blow_off_volume` | `0.30` | blow-off "psshh" |
 | `audio_volume`, `spool_volume`, `flutter_volume` | `1.0` | master / spool layers / flutter layer |
-| `whistle_min_frequency`, `whistle_max_frequency` | `450`, `3600` Hz | whistle pitch range |
+| `whistle_min_frequency`, `whistle_max_frequency` | `250`, `1500` Hz | whistle pitch range |
 | `whistle_pitch_scale` | `1.0` | overall whistle pitch |
 | `surge_frequency` | `15.0` | flutter pulse rate (Hz) |
 | `surge_decay_time` | `0.45 * units.sec` | flutter decay |
@@ -263,7 +263,7 @@ Looks (cosmetic only):
 | `bypass_start_rpm`, `bypass_full_rpm` | `3500`, `5500` rpm | where the bypass opens (lets a turbo take over, e.g. twincharging) |
 | `compressor_inducer`, `compressor_exducer` | `45`, `58` mm | wheel size (capacity / inertia) |
 | `compressor_blade_count` | `12` | blade count (graphics/audio) |
-| `whistle_volume`, `whistle_min_frequency`, `whistle_max_frequency`, `whistle_pitch_scale` | `0.25`, `450`, `3600`, `1.0` | blower whine |
+| `whistle_volume`, `whistle_min_frequency`, `whistle_max_frequency`, `whistle_pitch_scale` | `0.25`, `250`, `1500`, `1.0` | blower whine |
 | `blow_off_volume`, `audio_volume`, `spool_volume`, `blow_off_sound` | `0.30`, `1.0`, `1.0`, `""` | other audio |
 | `position_x`, `position_y`, `visual_scale` | `0.0`, `0.0`, `1.0` | placement / size (cosmetic) |
 
@@ -776,6 +776,13 @@ engine engine(
 ```
 
 The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+
+## What's new in v1.7.2 — lower turbo / supercharger pitch
+
+- The turbo / supercharger whine is much lower: the whistle range defaults
+  to `250`–`1500` Hz (was `450`–`3600`) and the blade-pass tone tops out at
+  ~1.6 kHz (was ~4 kHz). Tune with `whistle_pitch_scale` or the
+  `whistle_min_frequency` / `whistle_max_frequency` inputs.
 
 ## What's new in v1.7.1 — STYLE / DEMOS click fix
 

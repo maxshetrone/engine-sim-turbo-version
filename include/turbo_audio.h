@@ -33,8 +33,8 @@ class TurboAudioSynthesizer {
             float spoolVolume = 1.0f;    // scales the continuous spool layers
             float flutterVolume = 1.0f;  // scales the surge/flutter layer
 
-            float whistleMinFrequency = 450.0f;
-            float whistleMaxFrequency = 3600.0f;
+            float whistleMinFrequency = 250.0f;
+            float whistleMaxFrequency = 1500.0f;
             float whistlePitchScale = 1.0f;
             float surgeFrequency = 15.0f;
             float surgeDecayTime = 0.45f;

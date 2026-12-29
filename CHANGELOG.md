@@ -7,6 +7,17 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.7.2 — 2026-12-29 — lower turbo / supercharger pitch
+
+### Changed
+- **The turbo and supercharger whine is much lower pitched.** The whistle
+  swept 450–3600 Hz and now sweeps 250–1500 Hz, and the blade-pass tone
+  dropped from ~4 kHz to ~1.6 kHz at full shaft speed, so the whine sits in
+  the low half of the audible band instead of squealing. Only the defaults
+  changed: an engine that sets `whistle_min_frequency` /
+  `whistle_max_frequency` / `whistle_pitch_scale` explicitly keeps its own
+  values.
+
 ## v1.7.1 — 2026-12-26 — STYLE / DEMOS click fix
 
 ### Fixed

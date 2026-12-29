@@ -344,6 +344,65 @@ int main() {
         }
     }
 
+    // Pitch check: the turbo / blower whistle and the blade-pass tone must
+    // sit low in the audible band. Measured as upward zero crossings over a
+    // one second window once the smoothed pitch has settled (the whistle
+    // waveform has no extra crossings from its harmonics).
+    {
+        auto measurePitch = [](TurboAudioSynthesizer::ChannelParameters cp) {
+            TurboAudioSynthesizer synth;
+            synth.initialize(44100.0);
+            synth.setChannelParameters(0, cp);
+            synth.snapshot();
+
+            for (int i = 0; i < 4410; ++i) synth.fast_f(); // let the pitch settle
+
+            int crossings = 0;
+            float previous = synth.fast_f();
+            for (int i = 0; i < 44100; ++i) { // 1 s window -> Hz
+                const float v = synth.fast_f();
+                if (previous < 0.0f && v >= 0.0f) ++crossings;
+                previous = v;
+            }
+            return crossings;
+        };
+
+        auto soloLayers = [](TurboAudioSynthesizer::ChannelParameters &cp) {
+            cp.active = true;
+            cp.throttleOpenness = 1.0f;
+            cp.whooshVolume = 0.0f;
+            cp.rushVolume = 0.0f;
+            cp.bearingVolume = 0.0f;
+            cp.bladePassVolume = 0.0f;
+            cp.wastegateVolume = 0.0f;
+            cp.blowOffVolume = 0.0f;
+            cp.surgeVolume = 0.0f;
+        };
+
+        TurboAudioSynthesizer::ChannelParameters turbo;
+        soloLayers(turbo);
+        turbo.spool = 1.0f;
+
+        TurboAudioSynthesizer::ChannelParameters half = turbo;
+        half.spool = 0.5f;
+
+        TurboAudioSynthesizer::ChannelParameters blower = turbo;
+        blower.superchargerType = 1.0f;
+        blower.shaftSpeed = 16755.0f; // blower at full boost rpm
+
+        TurboAudioSynthesizer::ChannelParameters blade = turbo;
+        blade.whistleVolume = 0.0f;
+        blade.bladePassVolume = 0.12f;
+        blade.bladeCount = 12.0f;
+        blade.shaftSpeed = 16755.0f;
+
+        printf("pitch check: turbo@spool1=%d Hz turbo@spool0.5=%d Hz "
+            "blower@full=%d Hz blade-pass@full=%d Hz "
+            "(expect ~1500 / ~944 / ~1500 / ~1600; old 3600 / ~2190 / 3600 / 4000)\n",
+            measurePitch(turbo), measurePitch(half),
+            measurePitch(blower), measurePitch(blade));
+    }
+
     // Surge-sample stop check: the flutter sample must stop once the boost
     // has decayed below the surge threshold instead of playing to the end.
     {

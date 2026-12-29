@@ -151,8 +151,10 @@ float TurboAudioSynthesizer::fast_f() {
             * shaftNorm * 120000.0f;
 
         // --- Blade-pass tone (shaft speed folded into the audible range) ---
+        // Kept low on purpose: 12 blades at the 160k rpm shaft cap land at
+        // ~1.6 kHz (the old 0.125 factor put the tone at 4 kHz - shrill).
         const float bladeFrequency =
-            (p.shaftSpeed / 6.28318530718f) * p.bladeCount * 0.125f;
+            (p.shaftSpeed / 6.28318530718f) * p.bladeCount * 0.05f;
         if (bladeFrequency > 20.0f) {
             s.bladePassPhase += 2.0 * 3.14159265359 * bladeFrequency / m_sampleRate;
             if (s.bladePassPhase > 6.28318530718) s.bladePassPhase -= 6.28318530718;

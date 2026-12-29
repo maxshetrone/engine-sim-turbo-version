@@ -71,6 +71,9 @@ notes of a version (including fixes and internal changes) see
 - **External wastegate scream** — v1.2.0.
 - **Exhaust cutout `[O]`** — exhaust audio ×1.8, less reverb, ~1.6× more
   outlet flow — v1.3.0.
+- **Lower turbo / supercharger whine** — the whistle sweeps 250–1500 Hz
+  (was 450–3600) and the blade-pass tone sits at ~1.6 kHz max (was
+  ~4 kHz) — v1.7.2.
 
 ## Driving, drag strip & test tools
 
