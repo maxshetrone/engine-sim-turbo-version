@@ -7,6 +7,48 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v2.1.0 — 2026-12-30 — ENGINE BUILDER, script editor on the main menu, scrollable guide
+
+### Added
+- **ENGINE BUILDER (career mode)** — tune the car with values instead of code.
+  The career hub's TUNE ENGINE button (or `[Tab]`) opens a list of values:
+  BORE, STROKE, ROD LENGTH, COMPRESSION HEIGHT, CHAMBER VOLUME (compression),
+  REDLINE, REV LIMIT, TURBULENCE, BURN EFFICIENCY, INTAKE FLOW, RUNNER LENGTH,
+  PLENUM VOLUME, HEADER PRIMARY, EXHAUST FLOW, EXHAUST VOLUME, CAR MASS,
+  FINAL DRIVE and the BOOST values (TURBO SYSTEM, TURBO BOOST, TURBO SPOOL
+  START / FULL, SUPERCHARGER BOOST, NITROUS, WATER-METH). Each row has
+  `[-]` / `[+]` buttons; the right panel says **what the value is** and **what
+  higher / lower values do**. Boost values stay LOCKED until the matching
+  upgrade is bought. `[APPLY & TEST]` rebuilds the car from the stock script
+  plus your values, compiles and loads it; `[RESET ALL]` puts everything back
+  to stock. Values are saved in `career.txt` (`tune.<id>=<value>`).
+- **SCRIPT EDITOR on the main menu** — a third main-menu button opens the free
+  script sandbox (no upgrade checks). It edits its own copy
+  (`assets/sandbox/editor_car.mr`), so career tuning and sandbox experiments
+  cannot break each other. `[Esc]` / BACK return to the main menu.
+- **In-depth GUIDE** — the script editor's guide panel is now a scrollable
+  document loaded from `assets/script_editor_guide.md`: what every value is,
+  what higher / lower values do, how a script is built, and the editor
+  controls. Mouse wheel over the guide scrolls it; over the code scrolls the
+  code. (The old snippet buttons are gone - the sandbox has everything
+  unlocked anyway.)
+- **Autocomplete preview** — while typing, the rest of the best Tab match is
+  shown dimmed after the caret; pressing Tab fills it in and the status line
+  shows `TAB: <name> (1/3)` - Tab again cycles the matches.
+- **MAIN MENU button on the engine viewer** — screens 1 and 2 (engine view /
+  engine + tach) have a MAIN MENU button in the top-right corner.
+
+### Changed
+- **Script editor font** — the editor screen (and only that screen) draws in
+  its own copy of the Silkscreen face (loaded through stb_truetype with a
+  zeroed atlas, see `LoadEditorFont`) laid out with the real per-glyph
+  advances, which makes the code compact and readable; every other screen
+  keeps the default console font untouched.
+- **Thin caret** — the editor's cursor is now a thin vertical line instead of
+  a block.
+- The career hub's EDIT SCRIPT / RESET SCRIPT buttons are now TUNE ENGINE /
+  RESET ENGINE.
+
 ## v2.0.1 — 2026-12-29 — script editor: tighter text, selection, Tab completion, scroll fix
 
 ### Fixed

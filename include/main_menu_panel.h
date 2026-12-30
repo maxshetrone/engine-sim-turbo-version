@@ -23,6 +23,7 @@ class MainMenuPanel : public UiElement {
 
         Bounds m_creativeButton;
         Bounds m_careerButton;
+        Bounds m_editorButton;
 };
 
 #endif /* ATG_ENGINE_SIM_MAIN_MENU_PANEL_H */

@@ -184,6 +184,23 @@ notes of a version (including fixes and internal changes) see
   to `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
   (FFmpeg based) — v1.4.2, audio + colors in v1.4.3.
 
+## ENGINE BUILDER & script sandbox (v2.1.0)
+
+- **ENGINE BUILDER (career)** — tune values instead of code: bore, stroke, rod
+  length, compression height, chamber volume, redline, rev limit, turbulence,
+  burn efficiency, intake flow, runner length, plenum volume, header primary,
+  exhaust flow, exhaust volume, car mass, final drive + boost values (turbo
+  system/boost/spool, supercharger, nitrous, water-meth — upgrade gated).
+  `[-]` / `[+]` per row; the right panel explains what each value is and what
+  higher / lower does; APPLY & TEST rebuilds + loads the car — v2.1.0.
+- **SCRIPT EDITOR is a main-menu button** — free sandbox on its own copy
+  (`assets/sandbox/editor_car.mr`), no upgrade checks — v2.1.0.
+- **Scrollable in-depth GUIDE** — loaded from `assets/script_editor_guide.md`
+  (what each value is, higher/lower); wheel over the guide scrolls it — v2.1.0.
+- **Autocomplete preview** — the rest of the best Tab match is shown dimmed
+  after the thin caret; status shows `TAB: name (1/3)` while cycling — v2.1.0.
+- **MAIN MENU button** on the engine-viewer screens (1 & 2) — v2.1.0.
+
 ## Career mode & script editor (v2.0.0)
 
 - **Main menu** — the game opens on CREATIVE MODE (free sandbox) / CAREER

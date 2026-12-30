@@ -65,6 +65,16 @@ class EditorPanel : public UiElement {
         float charWidth() const;
         float fontHeight() const;
 
+        // v2.1.0: the code is drawn in the Roboto script font (proportional):
+        // these give the per-character advance and column <-> x conversions.
+        float glyphAdvance(char ch) const;
+        float columnX(int line, int col) const;
+        int columnAtX(int line, float x) const;
+
+        // The in-depth guide: a scrollable .md file shown next to the code.
+        void loadGuide();
+        void wrapGuide();
+
         // Selection (anchor + cursor), editing helpers and Tab completion.
         bool hasSelection() const {
             return m_selAnchor >= 0 && m_selAnchor != m_cursor;
@@ -110,7 +120,13 @@ class EditorPanel : public UiElement {
         Bounds m_guideButton;
         Bounds m_resetButton;
         Bounds m_backButton;
-        std::vector<Bounds> m_snippetButtons;
+
+        std::string m_guideSource;
+        std::vector<std::string> m_guideLines;
+        std::vector<int> m_guideStyles;
+        float m_guideWrapWidth;
+        int m_guideScroll;
+        bool m_guideLoaded;
 };
 
 #endif /* ATG_ENGINE_SIM_EDITOR_PANEL_H */

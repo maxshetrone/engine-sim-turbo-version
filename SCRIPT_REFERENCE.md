@@ -777,6 +777,21 @@ engine engine(
 
 The whole file is `assets/engines/turbo-mod-demos/10_bmw_m52_sequential.mr`.
 
+## What's new in v2.1.0 — ENGINE BUILDER, script editor on the main menu
+
+- CAREER MODE tuning is now the value-based **ENGINE BUILDER** (TUNE ENGINE in
+  the career hub, `[Tab]`): ~24 values with `[-]` / `[+]`, where the right
+  panel says what the value is and what higher / lower does. Boost values need
+  their upgrade. Saved as `tune.<id>=<value>` in `career.txt`.
+- The **SCRIPT EDITOR** is a main-menu button ("SCRIPT EDITOR"): a free
+  sandbox editing `assets/sandbox/editor_car.mr`; its guide is the
+  scrollable `assets/script_editor_guide.md`.
+- Editor screen font: its own Silkscreen copy laid out with real glyph
+  advances (compact), everywhere else the normal console font stays.
+- Autocomplete preview (dimmed remainder after the caret) + `TAB: name (1/3)`
+  status while cycling; the cursor is a thin caret.
+- ENGINE VIEWER (screens 1 & 2): MAIN MENU button in the top-right corner.
+
 ## What's new in v2.0.1 — script editor polish
 
 - The code area draws with a squeezed (80 %) character advance: letters sit

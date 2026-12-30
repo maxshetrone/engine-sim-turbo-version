@@ -35,7 +35,11 @@
 #include "main_menu_panel.h"
 #include "career_panel.h"
 #include "editor_panel.h"
+#include "builder_panel.h"
+#include "main_menu_button.h"
 #include "image_renderer.h"
+
+#include <map>
 
 #include "delta.h"
 #include "dtv.h"
@@ -202,30 +206,46 @@ class EngineSimApplication {
         // --- v2.0.0: main menu, career mode, in-game script editor -----------
         // The game starts on the main menu: CREATIVE MODE is the free
         // sandbox (everything unlocked), CAREER MODE starts with a stock car,
-        // credits, purchasable upgrades and events - and the script editor.
-        enum class GameMode { Menu = 0, Creative = 1, Career = 2 };
+        // credits, purchasable upgrades and events (v2.1.0: the value-based
+        // ENGINE BUILDER), SCRIPT EDITOR opens the free script sandbox.
+        enum class GameMode { Menu = 0, Creative = 1, Career = 2, Editor = 3 };
         static constexpr int ScreenMainMenu = 8;
         static constexpr int ScreenCareer = 9;
-        static constexpr int ScreenEditor = 10;
+        static constexpr int ScreenEditor = 10;    // script editor (main menu)
+        static constexpr int ScreenBuilder = 11;   // ENGINE BUILDER (career)
 
         GameMode getGameMode() const { return m_gameMode; }
         bool isCareer() const { return m_gameMode == GameMode::Career; }
         void enterCreativeMode();
         void enterCareerMode();
+        void enterScriptEditor();
         void openMainMenu();
         void openCareerHub() { m_screen = ScreenCareer; }
         void closeCareerHub() { m_screen = 0; }
-        void closeEditor() { m_screen = ScreenCareer; }
+        void closeEditor() { m_screen = ScreenMainMenu; }
+        void openBuilder();
+        void closeBuilder() { m_screen = ScreenCareer; }
+
+        // The script editor draws its code in Roboto (loaded once at startup).
+        dbasic::Font *getScriptFont() const { return m_scriptFont; }
+        const std::string &getAssetPath() const { return m_assetPath; }
 
         // Deferred requests: loading a script rebuilds the UI, so the panels
         // must not trigger a load from inside their own click handlers (the
         // work runs on the next frame, like the STYLE / DEMOS selections).
-        void requestMode(int mode) { m_requestedMode = mode; }   // 0 = creative, 1 = career
-        void requestScriptApply(const std::string &text) {
-            m_requestedScriptText = text;
-            m_requestedScriptApply = true;
+        void requestMode(int mode) { m_requestedMode = mode; }   // 0 = creative, 1 = career, 2 = script editor
+        // ENGINE BUILDER (career): validate, load, re-open the builder.
+        void requestBuilderApply(const std::string &text) {
+            m_requestedBuilderText = text;
+            m_requestedBuilderApply = true;
         }
-        void requestScriptReset() { m_requestedScriptReset = true; }
+        void requestBuilderReset() { m_requestedBuilderReset = true; }
+        // SCRIPT EDITOR (sandbox): everything is unlocked, no validation.
+        void requestEditorApply(const std::string &text) {
+            m_requestedEditorText = text;
+            m_requestedEditorApply = true;
+        }
+        void requestEditorReset() { m_requestedEditorReset = true; }
 
         // Career wallet / upgrades / events.
         int getCareerCredits() const { return m_careerCredits; }
@@ -255,14 +275,24 @@ class EngineSimApplication {
         void toggleCareerGuide();
         void careerCheckEvents();
 
-        // Script editor: the career car's working copy.
+        // Script editor (sandbox, opened from the main menu).
         void openEditor();
         std::string getCareerScriptPath() const;
-        // Validates (locked parts!), saves and loads the edited script.
+        std::string getCareerStockPath() const;
+        std::string getEditorScriptPath() const;
+        // Career builder: validates (locked parts!), saves and loads the script.
         bool careerValidateScript(const std::string &text, std::string *message) const;
         bool careerApplyScript(const std::string &text, std::string *message);
         void careerResetScript();
+        // Sandbox script editor: no validation, its own copy of the script.
+        bool editorApplyScript(const std::string &text, std::string *message);
+        void editorResetScript();
         std::string getCareerCarName() const { return "Honda B18C5 [VTEC, I4]"; }
+
+        // ENGINE BUILDER values (saved in career.txt as tune.<id>=<value>).
+        float getCareerTune(const std::string &id, float defaultValue) const;
+        void setCareerTune(const std::string &id, float value);
+        void resetCareerTune();
         const std::string &getLoadedEngineScript() const { return m_loadedEngineScript; }
         void updateDiscordStatus();
         void drawGenerated(
@@ -563,6 +593,10 @@ class EngineSimApplication {
         MainMenuPanel *m_mainMenuPanel;
         CareerPanel *m_careerPanel;
         EditorPanel *m_editorPanel;
+        BuilderPanel *m_builderPanel;
+        MainMenuButton *m_mainMenuButton;
+        dbasic::Font *m_scriptFont = nullptr;
+        std::map<std::string, float> m_careerTune;
 
         // --- v2.0.0 career state (saved in career.txt next to settings.cfg) --
         GameMode m_gameMode = GameMode::Menu;
@@ -575,9 +609,12 @@ class EngineSimApplication {
         void saveCareer();
 
         int m_requestedMode = -1;
-        std::string m_requestedScriptText;
-        bool m_requestedScriptApply = false;
-        bool m_requestedScriptReset = false;
+        std::string m_requestedBuilderText;
+        bool m_requestedBuilderApply = false;
+        bool m_requestedBuilderReset = false;
+        std::string m_requestedEditorText;
+        bool m_requestedEditorApply = false;
+        bool m_requestedEditorReset = false;
 
         void destroyLayoutThumbnails();
 

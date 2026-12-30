@@ -7,6 +7,8 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <fstream>
+#include <sstream>
 
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
@@ -208,114 +210,6 @@ void TokenizeLine(const std::string &line, std::vector<Token> *out) {
     }
 }
 
-// Ready-made snippets the GUIDE panel can insert at the cursor. Each one is
-// gated behind the career upgrade that unlocks the part.
-struct SnippetDef {
-    const char *name;
-    int upgrade;
-    const char *text;
-};
-
-const SnippetDef kSnippets[] = {
-    { "TURBOCHARGER", CareerUpTurbo,
-      "        turbocharger: turbocharger(\n"
-      "            enabled: true,\n"
-      "            max_boost: 0.60 * units.bar,\n"
-      "            spool_start_rpm: 2000 * units.rpm,\n"
-      "            spool_full_rpm: 5500 * units.rpm,\n"
-      "            spool_time: 0.9 * units.sec,\n"
-      "            decay_time: 0.6 * units.sec\n"
-      "        ),\n" },
-    { "SUPERCHARGER", CareerUpSupercharger,
-      "        supercharger: supercharger(\n"
-      "            enabled: true,\n"
-      "            type: \"roots\",\n"
-      "            max_boost: 0.50 * units.bar,\n"
-      "            boost_start_rpm: 1000 * units.rpm,\n"
-      "            boost_full_rpm: 5000 * units.rpm\n"
-      "        ),\n" },
-    { "TWIN-SCROLL TURBO", CareerUpTwinScroll,
-      "        turbocharger: turbocharger(\n"
-      "            enabled: true,\n"
-      "            twin_scroll: true,\n"
-      "            max_boost: 0.70 * units.bar,\n"
-      "            spool_start_rpm: 1800 * units.rpm,\n"
-      "            spool_full_rpm: 4800 * units.rpm\n"
-      "        ),\n" },
-    { "VGT TURBO", CareerUpVgt,
-      "        turbocharger: turbocharger(\n"
-      "            enabled: true,\n"
-      "            variable_geometry: true,\n"
-      "            max_boost: 0.70 * units.bar,\n"
-      "            spool_start_rpm: 1600 * units.rpm,\n"
-      "            spool_full_rpm: 4600 * units.rpm\n"
-      "        ),\n" },
-    { "TWINCHARGED", CareerUpTwincharged,
-      "        twincharged: twincharged(\n"
-      "            supercharger: supercharger(\n"
-      "                enabled: true, type: \"twin-screw\",\n"
-      "                max_boost: 0.30 * units.bar,\n"
-      "                bypass_valve: 1.0,\n"
-      "                bypass_start_rpm: 3000 * units.rpm,\n"
-      "                bypass_full_rpm: 4400 * units.rpm\n"
-      "            ),\n"
-      "            turbocharger: turbocharger(\n"
-      "                enabled: true,\n"
-      "                max_boost: 0.85 * units.bar,\n"
-      "                spool_start_rpm: 1900 * units.rpm,\n"
-      "                spool_full_rpm: 4600 * units.rpm\n"
-      "            )\n"
-      "        ),\n" },
-    { "SEQUENTIAL TURBOS", CareerUpSequential,
-      "        sequential_turbo: sequential_turbo(\n"
-      "            primary: turbocharger(\n"
-      "                enabled: true,\n"
-      "                max_boost: 0.40 * units.bar,\n"
-      "                spool_start_rpm: 1100 * units.rpm,\n"
-      "                spool_full_rpm: 3200 * units.rpm\n"
-      "            ),\n"
-      "            secondary: turbocharger(\n"
-      "                enabled: true,\n"
-      "                max_boost: 0.70 * units.bar,\n"
-      "                spool_start_rpm: 2800 * units.rpm,\n"
-      "                spool_full_rpm: 5800 * units.rpm\n"
-      "            ),\n"
-      "            transition_rpm: 4600 * units.rpm\n"
-      "        ),\n" },
-    { "COMPOUND TURBOS", CareerUpCompound,
-      "        compound_turbo: compound_turbo(\n"
-      "            low_pressure: turbocharger(\n"
-      "                enabled: true,\n"
-      "                max_boost: 0.45 * units.bar,\n"
-      "                spool_start_rpm: 1400 * units.rpm,\n"
-      "                spool_full_rpm: 4000 * units.rpm\n"
-      "            ),\n"
-      "            high_pressure: turbocharger(\n"
-      "                enabled: true,\n"
-      "                max_boost: 0.50 * units.bar,\n"
-      "                spool_start_rpm: 2200 * units.rpm,\n"
-      "                spool_full_rpm: 6200 * units.rpm\n"
-      "            )\n"
-      "        ),\n" },
-    { "NITROUS", CareerUpNitrous,
-      "        nitrous: nitrous(\n"
-      "            bottle_mass: 2.0 * units.kg,\n"
-      "            flow_rate: 0.02,\n"
-      "            cooling: 25.0\n"
-      "        ),\n" },
-    { "WATER-METH", CareerUpWaterMeth,
-      "        water_meth: water_meth(\n"
-      "            enabled: true,\n"
-      "            start_boost: 0.40 * units.bar,\n"
-      "            full_boost: 0.80 * units.bar,\n"
-      "            cooling: 35.0,\n"
-      "            tank_capacity: 4.0 * units.L,\n"
-      "            spray_rate: 0.25 * units.L / units.minute\n"
-      "        ),\n" }
-};
-
-const int kSnippetCount = (int)(sizeof(kSnippets) / sizeof(kSnippets[0]));
-
 } // anonymous namespace
 
 EditorPanel::EditorPanel() {
@@ -323,6 +217,82 @@ EditorPanel::EditorPanel() {
     m_scrollLine = 0;
     m_dirty = false;
     m_statusError = false;
+    m_guideWrapWidth = 0.0f;
+    m_guideScroll = 0;
+    m_guideLoaded = false;
+}
+
+void EditorPanel::loadGuide() {
+    // v2.1.0: the in-depth guide is a markdown file shown next to the code.
+    m_guideLoaded = true;
+    m_guideSource.clear();
+    std::ifstream in(m_app->getAssetPath() + "/script_editor_guide.md", std::ios::binary);
+    if (in.is_open()) {
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        m_guideSource = ss.str();
+    }
+    if (m_guideSource.empty()) {
+        m_guideSource = "# GUIDE\n\nThe guide file assets/script_editor_guide.md is missing.";
+    }
+    m_guideWrapWidth = 0.0f;   // force a re-wrap
+    m_guideScroll = 0;
+}
+
+void EditorPanel::wrapGuide() {
+    m_guideLines.clear();
+    m_guideStyles.clear();
+    if (m_guideWrapWidth <= 0.0f) return;
+
+    // Measured with the current text font (Roboto while the editor is open).
+    dbasic::TextRenderer *tr = m_app->getTextRenderer();
+
+    std::istringstream in(m_guideSource);
+    std::string raw;
+    while (std::getline(in, raw)) {
+        if (!raw.empty() && raw.back() == '\r') raw.pop_back();
+
+        int style = 0;   // 0 = body, 1 = heading, 2 = bullet
+        std::string text = raw;
+        if (text.compare(0, 2, "# ") == 0) { style = 1; text = text.substr(2); }
+        else if (text.compare(0, 3, "## ") == 0) { style = 1; text = text.substr(3); }
+        else if (text.compare(0, 2, "- ") == 0) { style = 2; text = " - " + text.substr(2); }
+
+        if (text.empty()) {
+            m_guideLines.push_back("");
+            m_guideStyles.push_back(0);
+            continue;
+        }
+
+        const float fontH = (style == 1) ? 12.5f : 11.0f;
+        std::string line, word;
+        auto flushLine = [&]() {
+            if (!line.empty()) {
+                m_guideLines.push_back(line);
+                m_guideStyles.push_back(style);
+                line.clear();
+            }
+        };
+        auto pushWord = [&]() {
+            if (word.empty()) return;
+            const std::string candidate = line.empty() ? word : (line + " " + word);
+            if (!line.empty() && tr->CalculateWidth(candidate, fontH) > m_guideWrapWidth) {
+                flushLine();
+                line = word;
+            }
+            else {
+                line = candidate;
+            }
+            word.clear();
+        };
+        for (size_t i = 0; i <= text.size(); ++i) {
+            const char c = (i < text.size()) ? text[i] : ' ';
+            if (c == ' ') pushWord();
+            else word += c;
+        }
+        pushWord();
+        flushLine();
+    }
 }
 
 EditorPanel::~EditorPanel() {
@@ -348,18 +318,44 @@ float EditorPanel::fontHeight() const {
     return kFontHeight;
 }
 
+float EditorPanel::glyphAdvance(char ch) const {
+    // The code is drawn in Roboto (v2.1.0), which is proportional: every
+    // character has its own advance (Shift * height / fontHeight, the same
+    // formula the text renderer uses).
+    dbasic::Font *font = m_app->getScriptFont();
+    if (font == nullptr) font = m_app->getEngine()->GetConsole()->GetFont();
+    if (font == nullptr) return kFontHeight * 0.45f;
+    const dbasic::Font::GlyphData *g = font->GetGlyphData((unsigned char)ch);
+    if (g == nullptr) return kFontHeight * 0.45f;
+    const float w = g->Shift * (kFontHeight / font->GetFontHeight());
+    return (w > 0.5f) ? w : kFontHeight * 0.45f;
+}
+
 float EditorPanel::charWidth() const {
-    // The console font is fixed width: measure the advance of 'M' the same
-    // way the text renderer does (Shift * height / fontHeight), then squeeze
-    // it: the code area draws with RenderMonospaceText at this advance so the
-    // letters sit closer together (cursor and click math use the same width).
-    dbasic::Font *font = m_app->getEngine()->GetConsole()->GetFont();
-    if (font == nullptr) return kFontHeight * 0.68f * kSqueeze;
-    const dbasic::Font::GlyphData *glyph = font->GetGlyphData('M');
-    if (glyph == nullptr) return kFontHeight * 0.68f * kSqueeze;
-    const float scale = kFontHeight / font->GetFontHeight();
-    const float w = glyph->Shift * scale;
-    return ((w > 1.0f) ? w : kFontHeight * 0.68f) * kSqueeze;
+    return glyphAdvance('M');
+}
+
+float EditorPanel::columnX(int line, int col) const {
+    // Width of the first 'col' characters of the line.
+    const int ls = lineStart(line);
+    const int le = lineEnd(line);
+    float x = 0.0f;
+    for (int i = 0; i < col && ls + i < le; ++i) x += glyphAdvance(m_text[ls + i]);
+    return x;
+}
+
+int EditorPanel::columnAtX(int line, float x) const {
+    const int ls = lineStart(line);
+    const int le = lineEnd(line);
+    float acc = 0.0f;
+    int col = 0;
+    while (ls + col < le) {
+        const float w = glyphAdvance(m_text[ls + col]);
+        if (x < acc + w * 0.5f) break;
+        acc += w;
+        ++col;
+    }
+    return col;
 }
 
 void EditorPanel::layout() {
@@ -588,6 +584,12 @@ void EditorPanel::completeWord() {
     m_completionStart = start;
     m_completionBase = base;
     m_completionIndex = index;
+
+    // Show what Tab just filled in (and Tab again cycles the matches).
+    char msg[256];
+    snprintf(msg, sizeof(msg), "TAB: %s  (%d/%d)",
+        pick.c_str(), index + 1, (int)candidates.size());
+    setStatus(msg, false);
 }
 
 int EditorPanel::positionFromPoint(const Point &p) const {
@@ -600,13 +602,8 @@ int EditorPanel::positionFromPoint(const Point &p) const {
     if (line < 0) line = 0;
 
     const float textLeft = m_codeBounds.left() + 8.0f + kGutterWidth;
-    int col = (int)((p.x - textLeft) / charWidth() + 0.5f);
-    if (col < 0) col = 0;
-
-    const int start = lineStart(line);
-    const int end = lineEnd(line);
-    if (col > end - start) col = end - start;
-    return start + col;
+    const int col = columnAtX(line, p.x - textLeft);
+    return lineStart(line) + col;
 }
 
 bool EditorPanel::inButtonArea(const Point &p) const {
@@ -772,7 +769,7 @@ void EditorPanel::render() {
         const float fh = topBar.height() * 0.42f;
 
         drawAlignedText(
-            std::string("SCRIPT EDITOR  -  career_car.mr") + (m_dirty ? "  (MODIFIED)" : ""),
+            std::string("SCRIPT EDITOR  -  editor_car.mr  (SANDBOX)") + (m_dirty ? "  (MODIFIED)" : ""),
             topBar.horizontalSplit(0.0f, 0.42f).inset(6.0f), fh, Bounds::lm, Bounds::lm);
 
         auto button = [this, fh](const Bounds &b, const std::string &label) {
@@ -789,7 +786,6 @@ void EditorPanel::render() {
     {
         drawFrame(m_codeBounds, 1.0f, m_app->getForegroundColor(), m_app->getBackgroundColor());
 
-        const float cw = charWidth();
         const float fh = fontHeight();
         const float textLeft = m_codeBounds.left() + 8.0f + kGutterWidth;
         const float top = m_codeBounds.top() - 4.0f;
@@ -802,6 +798,28 @@ void EditorPanel::render() {
         const int selMin = selectionMin();
         const int selMax = selectionMax();
 
+        // Autocomplete preview: the rest of the top completion, drawn dimmed
+        // after the cursor (what Tab is about to fill in).
+        std::string ghost;
+        {
+            int wstart = m_cursor;
+            while (wstart > 0) {
+                const char c = m_text[wstart - 1];
+                if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+                    || (c >= '0' && c <= '9') || c == '_' || c == '.') --wstart;
+                else break;
+            }
+            const std::string prefix = m_text.substr((size_t)wstart, (size_t)(m_cursor - wstart));
+            if (!prefix.empty()) {
+                std::vector<std::string> cands;
+                CollectCompletionCandidates(m_text, prefix, wstart, &cands);
+                if (!cands.empty()) ghost = cands[0].substr(prefix.size());
+            }
+        }
+
+        // v2.1.0: the whole editor screen draws in the editor font (set once
+        // per frame in renderScene); columnX / glyphAdvance use the same
+        // metrics, so the caret and clicks line up.
         std::vector<Token> tokens;
         for (int i = 0; i < visible; ++i) {
             const int line = m_scrollLine + i;
@@ -824,24 +842,16 @@ void EditorPanel::render() {
                 const int c0 = ((selMin > ls) ? selMin : ls) - ls;
                 const int c1 = ((selMax < le) ? selMax : le) - ls;
                 if (c1 > c0) {
-                    drawBox(Bounds(textLeft + c0 * cw, textLeft + c1 * cw,
-                        yBottom + 1.0f, yTop - 1.0f),
+                    const float x0 = textLeft + columnX(line, c0);
+                    const float x1 = textLeft + columnX(line, c1);
+                    drawBox(Bounds(x0, x1, yBottom + 1.0f, yTop - 1.0f),
                         mix(m_app->getBackgroundColor(), m_app->getHightlight1Color(), 0.32f));
                 }
             }
 
-            // Cursor (drawn behind the text of this line)
-            if (line == cursorLine) {
-                const float cx = textLeft + cursorCol * cw;
-                drawBox(Bounds(cx, cx + cw, yBottom + 1.0f, yTop - 1.0f),
-                    mix(m_app->getBackgroundColor(), m_app->getHightlight1Color(), 0.55f));
-            }
-
-            // Syntax-highlighted tokens, drawn one character at a time at the
-            // squeezed advance so the letters sit closer together.
+            // Syntax-highlighted tokens
             const std::string text = m_text.substr((size_t)ls, (size_t)(le - ls));
             TokenizeLine(text, &tokens);
-            float x = textLeft;
             for (const Token &t : tokens) {
                 ysVector color = m_app->getForegroundColor();
                 switch (t.cls) {
@@ -854,79 +864,80 @@ void EditorPanel::render() {
                     default: break;
                 }
                 m_app->getTextRenderer()->SetColor(ysColor::linearToSrgb(color));
-                for (int k = 0; k < t.length; ++k) {
-                    const char ch = text[t.start + k];
-                    if (ch != ' ') {
-                        drawAlignedText(std::string(1, ch),
-                            Bounds(x, x + cw + 2.0f, yBottom, yTop), fh, Bounds::lm, Bounds::lm);
-                    }
-                    x += cw;
-                }
+                const float x = textLeft + columnX(line, t.start);
+                const float w = columnX(line, t.start + t.length) - columnX(line, t.start);
+                drawAlignedText(text.substr((size_t)t.start, (size_t)t.length),
+                    Bounds(x, x + w + 4.0f, yBottom, yTop), fh, Bounds::lm, Bounds::lm);
             }
             m_app->getTextRenderer()->SetColor(
                 ysColor::linearToSrgb(m_app->getForegroundColor()));
+
+            // Caret: a thin line where you type, over the text. The dimmed
+            // autocomplete preview follows it.
+            if (line == cursorLine) {
+                const float cx = textLeft + columnX(line, cursorCol);
+                drawBox(Bounds(cx, cx + 2.5f, yBottom + 1.0f, yTop - 1.0f),
+                    m_app->getHightlight1Color());
+                if (!ghost.empty()) {
+                    m_app->getTextRenderer()->SetColor(ysColor::linearToSrgb(
+                        mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.45f)));
+                    drawAlignedText(ghost,
+                        Bounds(cx + 3.0f, m_codeBounds.right(), yBottom, yTop),
+                        fh, Bounds::lm, Bounds::lm);
+                    m_app->getTextRenderer()->SetColor(
+                        ysColor::linearToSrgb(m_app->getForegroundColor()));
+                }
+            }
         }
     }
 
-    // --- Guide panel ---------------------------------------------------------
+    // --- Guide panel: the in-depth .md guide, scrollable (v2.1.0) -------------
     if (m_app->isCareerGuideOn()) {
         drawFrame(m_guideBounds, 1.0f, m_app->getForegroundColor(), m_app->getBackgroundColor());
 
+        if (!m_guideLoaded) loadGuide();
+
         const Bounds g = m_guideBounds.inset(10.0f);
-        const Bounds title = g.verticalSplit(0.93f, 1.0f);
-        drawCenteredText("GUIDE", title, title.height() * 0.55f);
+        const Bounds title = g.verticalSplit(0.94f, 1.0f);
+        drawCenteredText("GUIDE  (WHEEL: SCROLL)", title, title.height() * 0.50f, Bounds::center);
 
-        auto fitText = [this](const std::string &text, const Bounds &b, float maxFraction) {
-            float h = b.height() * maxFraction;
-            const float byWidth = b.width()
-                / (std::fmax(1.0f, (float)text.size()) * 0.68f);
-            if (byWidth < h) h = byWidth;
-            drawCenteredText(text, b, std::fmax(8.0f, h), Bounds::center);
-        };
+        const Bounds body = g.verticalSplit(0.0f, 0.92f);
+        const float wrapWidth = body.width() - 4.0f;
+        if (wrapWidth != m_guideWrapWidth) {
+            m_guideWrapWidth = wrapWidth;
+            wrapGuide();
+        }
 
-        const Bounds hint = g.verticalSplit(0.85f, 0.925f);
-        fitText("PUT NEW PARTS INSIDE engine engine( ... )",
-            hint.verticalSplit(0.5f, 1.0f), 0.62f);
-        fitText("CLICK A PART TO INSERT IT AT THE CURSOR",
-            hint.verticalSplit(0.0f, 0.5f), 0.62f);
+        const float lineH = 14.0f;
+        const int vis = (int)(body.height() / lineH);
+        if (m_guideScroll > (int)m_guideLines.size() - vis) m_guideScroll = (int)m_guideLines.size() - vis;
+        if (m_guideScroll < 0) m_guideScroll = 0;
 
-        m_snippetButtons.clear();
-        const Bounds list = g.verticalSplit(0.32f, 0.84f);
-        const float step = 1.0f / (float)kSnippetCount;
-        for (int i = 0; i < kSnippetCount; ++i) {
-            const Bounds row = list.verticalSplit(1.0f - (i + 1) * step, 1.0f - i * step).inset(3.0f);
-            m_snippetButtons.push_back(row);
+        for (int i = 0; i < vis; ++i) {
+            const int idx = m_guideScroll + i;
+            if (idx >= (int)m_guideLines.size()) break;
+            if (m_guideLines[idx].empty()) continue;
 
-            const bool owned = m_app->isUpgradeOwned(kSnippets[i].upgrade);
-            const ysVector border = owned
-                ? m_app->getForegroundColor()
-                : mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.25f);
-            drawFrame(row, 1.0f, border, m_app->getBackgroundColor());
-
-            const float fh = row.height() * 0.42f;
-            drawAlignedText(kSnippets[i].name,
-                row.horizontalSplit(0.0f, 0.70f).inset(6.0f), fh, Bounds::lm, Bounds::lm);
-            if (owned) {
-                drawAlignedText("INSERT", row.horizontalSplit(0.70f, 1.0f).inset(6.0f),
-                    fh * 0.8f, Bounds::rm, Bounds::rm);
+            const float yTop = body.top() - i * lineH;
+            const Bounds lb(body.left(), body.right(), yTop - lineH, yTop);
+            if (m_guideStyles[idx] == 1) {
+                m_app->getTextRenderer()->SetColor(
+                    ysColor::linearToSrgb(m_app->getHightlight1Color()));
+                drawAlignedText(m_guideLines[idx], lb, 12.5f, Bounds::lm, Bounds::lm);
+                m_app->getTextRenderer()->SetColor(
+                    ysColor::linearToSrgb(m_app->getForegroundColor()));
+            }
+            else if (m_guideStyles[idx] == 2) {
+                drawAlignedText(m_guideLines[idx], lb, 11.0f, Bounds::lm, Bounds::lm);
             }
             else {
                 m_app->getTextRenderer()->SetColor(ysColor::linearToSrgb(
-                    mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.45f)));
-                drawAlignedText("LOCKED", row.horizontalSplit(0.70f, 1.0f).inset(6.0f),
-                    fh * 0.8f, Bounds::rm, Bounds::rm);
+                    mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.85f)));
+                drawAlignedText(m_guideLines[idx], lb, 11.0f, Bounds::lm, Bounds::lm);
                 m_app->getTextRenderer()->SetColor(
                     ysColor::linearToSrgb(m_app->getForegroundColor()));
             }
         }
-
-        const Bounds footer = g.verticalSplit(0.0f, 0.30f);
-        fitText("LOCKED PARTS ARE BOUGHT IN THE CAREER GARAGE",
-            footer.verticalSplit(0.64f, 1.0f), 0.5f);
-        fitText("E85 / RACE FUELS: REPLACE fuel(...) WITH e85_fuel()",
-            footer.verticalSplit(0.32f, 0.64f), 0.5f);
-        fitText("TAB: COMPLETE   DRAG: SELECT   WHEEL: SCROLL",
-            footer.verticalSplit(0.0f, 0.32f), 0.5f);
     }
 
     // --- Status line ---------------------------------------------------------
@@ -1014,27 +1025,24 @@ void EditorPanel::onMouseClick(const Point &mouseLocal) {
         return;
     }
 
-    if (m_app->isCareerGuideOn() && m_guideBounds.overlaps(mouseLocal)) {
-        for (int i = 0; i < (int)m_snippetButtons.size() && i < kSnippetCount; ++i) {
-            if (!m_snippetButtons[i].overlaps(mouseLocal)) continue;
-            if (m_app->isUpgradeOwned(kSnippets[i].upgrade)) {
-                insertText(kSnippets[i].text);
-                setStatus(std::string("INSERTED: ") + kSnippets[i].name, false);
-                ensureCursorVisible();
-            }
-            else {
-                setStatus(std::string("LOCKED: ") + kSnippets[i].name
-                    + " - BUY THE UPGRADE IN THE CAREER GARAGE", true);
-            }
-            return;
-        }
-        return;
-    }
+    // The guide panel is a read-only document view (v2.1.0).
 }
 
 void EditorPanel::onMouseScroll(int mouseScroll) {
     const int notches = mouseScroll / 120;
     if (notches == 0) return;
+
+    // v2.1.0: the wheel scrolls the guide when the mouse is over it, and the
+    // code otherwise.
+    int mx = 0, my = 0;
+    if (m_app->getEngine() != nullptr) m_app->getEngine()->GetOsMousePos(&mx, &my);
+    layout();
+    if (m_app->isCareerGuideOn() && m_guideBounds.overlaps(Point((float)mx, (float)my))) {
+        m_guideScroll -= notches;
+        if (m_guideScroll < 0) m_guideScroll = 0;
+        return;
+    }
+
     m_scrollLine -= notches;
     if (m_scrollLine < 0) m_scrollLine = 0;
     if (m_scrollLine > lineCount() - 1) m_scrollLine = lineCount() - 1;
@@ -1042,11 +1050,12 @@ void EditorPanel::onMouseScroll(int mouseScroll) {
 
 void EditorPanel::applyScript() {
     // Deferred: loading the script rebuilds the UI (this panel included).
-    m_app->requestScriptApply(m_text);
+    // The script editor is the free sandbox (v2.1.0): no upgrade checks.
+    m_app->requestEditorApply(m_text);
     setStatus("APPLYING...", false);
 }
 
 void EditorPanel::resetScript() {
-    m_app->requestScriptReset();
+    m_app->requestEditorReset();
     setStatus("RESETTING...", false);
 }

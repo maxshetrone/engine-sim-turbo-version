@@ -4,6 +4,9 @@
 #include <commdlg.h>
 #endif /* _WIN32 */
 
+#include <cstring>
+#include "../dependencies/submodules/delta-studio/dependencies/libraries/stb/stb/stb_truetype.h"
+
 #include "../include/engine_sim_application.h"
 
 #include "../include/piston_object.h"
@@ -41,10 +44,50 @@
 #endif
 
 // Version of this fork (ES2D Turbo Version). The engine core is based on
+// v2.1.0: the script editor's font. It is the Silkscreen face, loaded here
+// through stb_truetype with a zeroed atlas (64 px glyphs into a 4096 x 4096
+// alpha atlas - the same steps as DeltaEngine::LoadFont). The editor lays
+// its text out with the real per-glyph advances (EditorPanel::columnX),
+// which is what gives the code its compact look. The rest of the game keeps
+// the console font untouched.
+static dbasic::Font *LoadEditorFont(
+    dbasic::DeltaEngine &engine, const std::string &path,
+    int size = 4096, int fontSize = 64)
+{
+    FILE *f = nullptr;
+    fopen_s(&f, path.c_str(), "rb");
+    if (f == nullptr) return nullptr;
+
+    unsigned char *ttf = new unsigned char[1 << 20];
+    const size_t got = fread(ttf, 1, 1 << 20, f);
+    fclose(f);
+    if (got == 0) {
+        delete[] ttf;
+        return nullptr;
+    }
+
+    unsigned char *bitmap = new unsigned char[(size_t)size * size];
+    memset(bitmap, 0, (size_t)size * size);
+    stbtt_packedchar *cdata = new stbtt_packedchar[96];
+
+    stbtt_pack_context ctx;
+    stbtt_PackBegin(&ctx, bitmap, size, size, 0, 16, nullptr);
+    stbtt_PackFontRange(&ctx, ttf, 0, (float)fontSize, 32, 96, cdata);
+    stbtt_PackEnd(&ctx);
+    delete[] ttf;
+
+    dbasic::Font *font = new dbasic::Font;
+    ysTexture *texture = nullptr;
+    engine.GetDevice()->CreateAlphaTexture(&texture, size, size, bitmap);
+    font->Initialize(32, 96, cdata, (float)fontSize, texture);
+    delete[] cdata;
+    return font;
+}
+
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "2.0.1";
+std::string EngineSimApplication::s_buildVersion = "2.1.0";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -379,6 +422,10 @@ void EngineSimApplication::initialize(void *instance, ysContextObject::DeviceAPI
     m_engine.InitializeConsoleShaders(&m_shaderSet);
     m_engine.SetShaderSet(&m_shaderSet);
 
+    // v2.1.0: the script editor font (see LoadEditorFont above). The editor
+    // screen draws entirely in it; every other screen keeps the console font.
+    m_scriptFont = LoadEditorFont(m_engine, enginePath + "/fonts/Silkscreen/slkscr.ttf");
+
     m_shaders.SetClearColor(ysColor::srgbiToLinear(0x34, 0x98, 0xdb));
 
     m_assetManager.SetEngine(&m_engine);
@@ -675,8 +722,8 @@ void EngineSimApplication::run() {
 
         if (!m_engine.IsOpen()) break;
         if (m_engine.ProcessKeyDown(ysKey::Code::Escape)) {
-            // In the script editor [Esc] goes back to the career hub.
-            if (m_screen == ScreenEditor) m_screen = ScreenCareer;
+            // In the script editor [Esc] goes back to the main menu.
+            if (m_screen == ScreenEditor) m_screen = ScreenMainMenu;
             else break;
         }
 
@@ -740,25 +787,43 @@ void EngineSimApplication::run() {
             const int mode = m_requestedMode;
             m_requestedMode = -1;
             if (mode == 0) enterCreativeMode();
+            else if (mode == 2) enterScriptEditor();
             else enterCareerMode();
         }
 
-        if (m_requestedScriptApply) {
-            m_requestedScriptApply = false;
+        // ENGINE BUILDER (career): the script load rebuilds the UI, so the
+        // builder is reopened from the save after the load.
+        if (m_requestedBuilderApply) {
+            m_requestedBuilderApply = false;
             std::string message;
-            const bool ok = careerApplyScript(m_requestedScriptText, &message);
-            // The script load rebuilt the UI: reopen the editor with the
-            // player's text and show the result.
+            const bool ok = careerApplyScript(m_requestedBuilderText, &message);
+            openBuilder();
+            if (m_builderPanel != nullptr) m_builderPanel->setResult(message, !ok);
+        }
+        if (m_requestedBuilderReset) {
+            m_requestedBuilderReset = false;
+            resetCareerTune();
+            careerResetScript();
+            openBuilder();
+            if (m_builderPanel != nullptr) {
+                m_builderPanel->setResult("ENGINE RESET TO STOCK", false);
+            }
+        }
+
+        // SCRIPT EDITOR (sandbox, from the main menu): free edit, no validation.
+        if (m_requestedEditorApply) {
+            m_requestedEditorApply = false;
+            std::string message;
+            const bool ok = editorApplyScript(m_requestedEditorText, &message);
             if (m_editorPanel != nullptr) {
-                m_editorPanel->openText(m_requestedScriptText);
+                m_editorPanel->openText(m_requestedEditorText);
                 m_editorPanel->setResult(message, !ok);
             }
             m_screen = ScreenEditor;
         }
-
-        if (m_requestedScriptReset) {
-            m_requestedScriptReset = false;
-            careerResetScript();
+        if (m_requestedEditorReset) {
+            m_requestedEditorReset = false;
+            editorResetScript();
             openEditor();
             if (m_editorPanel != nullptr) {
                 m_editorPanel->setResult("SCRIPT RESET TO STOCK", false);
@@ -770,10 +835,10 @@ void EngineSimApplication::run() {
         {
             // Screens: 0 = dash, 1 = engine view, 2 = engine + tach,
             // 3 = keybinds, 4 = STYLE, 5 = DEMOS, 6 = AUDIO, 7 = ENGINE SPEC.
-            // Career mode adds 9 = CAREER hub and 10 = SCRIPT EDITOR (and
+            // Career mode adds 9 = CAREER hub and 11 = ENGINE BUILDER (and
             // skips the DEMOS browser). [Tab] types spaces in the editor.
             static const int kCreativeScreens[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-            static const int kCareerScreens[] = { 0, 1, 2, 3, 4, 6, 7, 9, 10 };
+            static const int kCareerScreens[] = { 0, 1, 2, 3, 4, 6, 7, 9, 11 };
             const bool career = (m_gameMode == GameMode::Career);
             const int *screens = career ? kCareerScreens : kCreativeScreens;
             const int count = career ? 9 : 8;
@@ -1469,6 +1534,7 @@ void EngineSimApplication::loadCareer() {
     m_careerUpgrades = 0;
     m_careerEventsDone = 0;
     m_careerGuide = true;
+    m_careerTune.clear();
 
     std::ifstream file(getCareerSavePath());
     if (!file.is_open()) return;
@@ -1483,6 +1549,7 @@ void EngineSimApplication::loadCareer() {
         else if (key == "upgrades") m_careerUpgrades = (unsigned int)value;
         else if (key == "events") m_careerEventsDone = (unsigned int)value;
         else if (key == "guide") m_careerGuide = (value > 0.5);
+        else if (key.compare(0, 5, "tune.") == 0) m_careerTune[key.substr(5)] = (float)value;
     }
 }
 
@@ -1494,6 +1561,24 @@ void EngineSimApplication::saveCareer() {
     file << "upgrades=" << m_careerUpgrades << "\n";
     file << "events=" << m_careerEventsDone << "\n";
     file << "guide=" << (m_careerGuide ? 1 : 0) << "\n";
+    for (const auto &entry : m_careerTune) {
+        file << "tune." << entry.first << "=" << entry.second << "\n";
+    }
+}
+
+float EngineSimApplication::getCareerTune(const std::string &id, float defaultValue) const {
+    const auto it = m_careerTune.find(id);
+    return (it != m_careerTune.end()) ? it->second : defaultValue;
+}
+
+void EngineSimApplication::setCareerTune(const std::string &id, float value) {
+    m_careerTune[id] = value;
+    saveCareer();
+}
+
+void EngineSimApplication::resetCareerTune() {
+    m_careerTune.clear();
+    saveCareer();
 }
 
 int EngineSimApplication::getUpgradeCount() const { return CareerUpCount; }
@@ -1605,12 +1690,40 @@ std::string EngineSimApplication::getCareerScriptPath() const {
     return (fs::path(m_assetPath) / "career" / "career_car.mr").string();
 }
 
+std::string EngineSimApplication::getCareerStockPath() const {
+    namespace fs = std::filesystem;
+    return (fs::path(m_assetPath) / "career" / "career_car_stock.mr").string();
+}
+
+std::string EngineSimApplication::getEditorScriptPath() const {
+    namespace fs = std::filesystem;
+    return (fs::path(m_assetPath) / "sandbox" / "editor_car.mr").string();
+}
+
+void EngineSimApplication::enterScriptEditor() {
+    m_gameMode = GameMode::Editor;
+    openEditor();
+}
+
+void EngineSimApplication::openBuilder() {
+    if (m_builderPanel != nullptr) m_builderPanel->open();
+    m_screen = ScreenBuilder;
+}
+
 void EngineSimApplication::openEditor() {
     namespace fs = std::filesystem;
 
+    // The sandbox editor works on its own copy of the stock car script.
+    const std::string path = getEditorScriptPath();
+    std::error_code ec;
+    if (!fs::exists(path, ec)) {
+        fs::create_directories(fs::path(path).parent_path(), ec);
+        fs::copy_file(getCareerStockPath(), path, fs::copy_options::overwrite_existing, ec);
+    }
+
     std::string text;
     {
-        std::ifstream in(getCareerScriptPath());
+        std::ifstream in(path);
         if (in.is_open()) {
             std::ostringstream ss;
             ss << in.rdbuf();
@@ -1618,8 +1731,7 @@ void EngineSimApplication::openEditor() {
         }
     }
     if (text.empty()) {
-        // Fall back to the stock script.
-        std::ifstream stock((fs::path(m_assetPath) / "career" / "career_car_stock.mr").string());
+        std::ifstream stock(getCareerStockPath());
         if (stock.is_open()) {
             std::ostringstream ss;
             ss << stock.rdbuf();
@@ -1629,6 +1741,54 @@ void EngineSimApplication::openEditor() {
 
     if (m_editorPanel != nullptr) m_editorPanel->openText(text);
     m_screen = ScreenEditor;
+}
+
+bool EngineSimApplication::editorApplyScript(const std::string &text, std::string *message) {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const std::string path = getEditorScriptPath();
+    fs::create_directories(fs::path(path).parent_path(), ec);
+
+    // Keep the previous script: restored if the new text fails to compile.
+    std::string previous;
+    {
+        std::ifstream in(path);
+        if (in.is_open()) {
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            previous = ss.str();
+        }
+    }
+
+    {
+        std::ofstream out(path, std::ios::out | std::ios::binary);
+        if (!out.is_open()) {
+            if (message != nullptr) *message = "COULD NOT WRITE editor_car.mr";
+            return false;
+        }
+        out << text;
+    }
+
+    if (!loadEngineScriptFile(path)) {
+        if (!previous.empty()) {
+            std::ofstream out(path, std::ios::out | std::ios::binary);
+            if (out.is_open()) out << previous;
+        }
+        if (message != nullptr) *message = "COMPILE FAILED - SEE error_log.log";
+        return false;
+    }
+
+    if (message != nullptr) *message = "SCRIPT APPLIED - ENGINE LOADED";
+    return true;
+}
+
+void EngineSimApplication::editorResetScript() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const std::string path = getEditorScriptPath();
+    fs::create_directories(fs::path(path).parent_path(), ec);
+    fs::copy_file(getCareerStockPath(), path, fs::copy_options::overwrite_existing, ec);
+    loadEngineScriptFile(path);
 }
 
 bool EngineSimApplication::careerValidateScript(const std::string &text, std::string *message) const {
@@ -4572,6 +4732,18 @@ void EngineSimApplication::renderScene() {
     m_textRenderer.SetColor(ysColor::linearToSrgb(m_foreground));
     m_shaders.SetClearColor(ysColor::linearToSrgb(m_shadow));
 
+    // v2.1.0: the script editor screen draws in Roboto; every other screen
+    // keeps the default console font. One font per frame: the UI batch is
+    // rendered with a single font texture.
+    {
+        dbasic::Font *consoleFont = m_engine.GetConsole()->GetFont();
+        dbasic::Font *want = (m_screen == ScreenEditor && m_scriptFont != nullptr)
+            ? m_scriptFont : consoleFont;
+        if (want != nullptr && m_textRenderer.GetFont() != want) {
+            m_textRenderer.SetFont(want);
+        }
+    }
+
     const int screenWidth = m_engine.GetGameWindow()->GetGameWidth();
     const int screenHeight = m_engine.GetGameWindow()->GetGameHeight();
     const float aspectRatio = screenWidth / (float)screenHeight;
@@ -4600,6 +4772,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -4610,6 +4783,7 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         // Per-element overrides: only custom layouts use them.
         for (int i = 0; i < (int)DashElement::Count; ++i) {
@@ -4801,6 +4975,14 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
+        m_builderPanel->setActive(false);
+
+        // v2.1.0: MAIN MENU button in the top-right corner of the engine view.
+        m_mainMenuButton->m_bounds = Bounds(
+            (float)screenWidth - 190.0f, (float)screenWidth - 20.0f,
+            (float)screenHeight - 56.0f, (float)screenHeight - 20.0f);
+        m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 2) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
@@ -4825,6 +5007,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -4835,6 +5018,14 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
+        m_builderPanel->setActive(false);
+
+        // v2.1.0: MAIN MENU button in the top-right corner of the engine view.
+        m_mainMenuButton->m_bounds = Bounds(
+            (float)screenWidth - 190.0f, (float)screenWidth - 20.0f,
+            (float)screenHeight - 56.0f, (float)screenHeight - 20.0f);
+        m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 3) {
         // Keybinds screen: one page listing every key binding.
@@ -4854,6 +5045,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_stylePanel->setActive(false);
@@ -4863,6 +5055,7 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         m_keybindsPanel->m_bounds = windowBounds;
         m_keybindsPanel->activate();
@@ -4886,6 +5079,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -4895,6 +5089,7 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         m_stylePanel->m_bounds = windowBounds;
         m_stylePanel->activate();
@@ -4918,6 +5113,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -4927,6 +5123,7 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         m_demoPanel->m_bounds = windowBounds;
         m_demoPanel->activate();
@@ -4951,6 +5148,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -4960,6 +5158,7 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         m_audioPanel->m_bounds = windowBounds;
         m_audioPanel->activate();
@@ -4983,6 +5182,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -4992,6 +5192,7 @@ void EngineSimApplication::renderScene() {
         m_mainMenuPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         m_specPanel->m_bounds = windowBounds;
         m_specPanel->activate();
@@ -5015,6 +5216,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -5024,6 +5226,7 @@ void EngineSimApplication::renderScene() {
         m_specPanel->setActive(false);
         m_careerPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         m_mainMenuPanel->m_bounds = windowBounds;
         m_mainMenuPanel->activate();
@@ -5047,6 +5250,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -5056,6 +5260,7 @@ void EngineSimApplication::renderScene() {
         m_specPanel->setActive(false);
         m_mainMenuPanel->setActive(false);
         m_editorPanel->setActive(false);
+        m_builderPanel->setActive(false);
 
         m_careerPanel->m_bounds = windowBounds;
         m_careerPanel->activate();
@@ -5079,6 +5284,7 @@ void EngineSimApplication::renderScene() {
         m_keybindsButton->setActive(false);
         m_importThemeButton->setActive(false);
         m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
         m_styleButton->setActive(false);
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
@@ -5092,6 +5298,40 @@ void EngineSimApplication::renderScene() {
         m_editorPanel->m_bounds = windowBounds;
         m_editorPanel->activate();
         m_editorPanel->setActive(true);
+    }
+    else if (m_screen == 11) {
+        // ENGINE BUILDER (v2.1.0, career): the value-based engine tuning.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_mainMenuButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
+
+        m_builderPanel->m_bounds = windowBounds;
+        m_builderPanel->activate();
+        m_builderPanel->setActive(true);
     }
 
     const float cameraAspectRatio =
@@ -5158,6 +5398,8 @@ void EngineSimApplication::refreshUserInterface() {
     m_mainMenuPanel = m_uiManager.getRoot()->addElement<MainMenuPanel>();
     m_careerPanel = m_uiManager.getRoot()->addElement<CareerPanel>();
     m_editorPanel = m_uiManager.getRoot()->addElement<EditorPanel>();
+    m_builderPanel = m_uiManager.getRoot()->addElement<BuilderPanel>();
+    m_mainMenuButton = m_uiManager.getRoot()->addElement<MainMenuButton>();
 
     m_infoCluster->setEngine(m_iceEngine);
     m_rightGaugeCluster->m_simulator = m_simulator;

@@ -177,8 +177,8 @@ void CareerPanel::render() {
             drawCenteredText(label, b, fh, Bounds::center);
         };
         button(m_driveButton, "DRIVE");
-        button(m_editButton, "EDIT SCRIPT");
-        button(m_resetButton, "RESET SCRIPT");
+        button(m_editButton, "TUNE ENGINE");
+        button(m_resetButton, "RESET ENGINE");
         button(m_menuButton, "MAIN MENU");
     }
 
@@ -227,12 +227,13 @@ void CareerPanel::onMouseClick(const Point &mouseLocal) {
         return;
     }
     if (m_editButton.overlaps(mouseLocal)) {
-        m_app->openEditor();
+        // v2.1.0: career tuning is the value-based ENGINE BUILDER.
+        m_app->openBuilder();
         return;
     }
     if (m_resetButton.overlaps(mouseLocal)) {
-        // Deferred: reloading the script rebuilds the UI (and opens the editor).
-        m_app->requestScriptReset();
+        // Deferred: resets the builder values + the car (reopens the builder).
+        m_app->requestBuilderReset();
         return;
     }
     if (m_menuButton.overlaps(mouseLocal)) {
