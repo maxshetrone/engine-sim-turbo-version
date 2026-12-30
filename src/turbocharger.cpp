@@ -48,6 +48,9 @@ void Turbocharger::initialize(const Parameters &params) {
 }
 
 void Turbocharger::update(double dt, double engineRpm, double throttle, int gear) {
+    // Live boost trim (v1.8.0): the app's boost trim dial scales max_boost.
+    const double maxBoost = m_parameters.maxBoost * m_boostTrim;
+
     // Turbocharger type modifiers:
     //  - twin-scroll: two separate exhaust scrolls (paired cylinders) keep
     //    the exhaust pulses separated, so the turbine comes on boost earlier
@@ -312,8 +315,8 @@ void Turbocharger::update(double dt, double engineRpm, double throttle, int gear
         m_intercoolerSoak = std::fmin(1.0, std::fmax(0.0, m_intercoolerSoak));
     }
     else {
-        const double load = (m_parameters.enabled && m_parameters.maxBoost > 0.0)
-            ? std::fmin(1.0, std::fmax(0.0, m_boost / m_parameters.maxBoost))
+        const double load = (m_parameters.enabled && maxBoost > 0.0)
+            ? std::fmin(1.0, std::fmax(0.0, m_boost / maxBoost))
             : 0.0;
         double tau = std::fmax(0.05, m_parameters.intercoolerThermalResponse);
         if (m_parameters.intercoolerWaterAir) tau *= 2.5;
@@ -370,10 +373,10 @@ void Turbocharger::update(double dt, double engineRpm, double throttle, int gear
     m_creep = creep;
 
     m_turbinePressure = m_parameters.ambientPressure
-        + backpressure * (0.6 * m_parameters.maxBoost * m_spool
+        + backpressure * (0.6 * maxBoost * m_spool
             + 0.25 * m_parameters.ambientPressure * rpmNorm * rpmNorm);
 
-    m_boost = m_parameters.maxBoost * m_spool * sequentialGate
+    m_boost = maxBoost * m_spool * sequentialGate
         * (1.0 + creep) * (1.0 - backpressureLoss);
 
     m_shaftSpeed = m_parameters.maxShaftSpeed

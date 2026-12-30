@@ -44,7 +44,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.7.2";
+std::string EngineSimApplication::s_buildVersion = "1.8.0";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -405,6 +405,15 @@ void EngineSimApplication::initialize() {
     // Restore the settings saved by the previous session (settings.cfg).
     loadSettings();
 
+    // v1.8.0: apply the saved live-tuning values (turbo pitch, boost trim,
+    // test driver tuning). The defaults above stay if nothing was saved.
+    if (m_savedTurboPitch > 0.0) m_turboPitch = clamp(m_savedTurboPitch, 0.50, 2.00);
+    if (m_savedBoostTrim > 0.0) m_boostTrim = clamp(m_savedBoostTrim, 0.10, 1.20);
+    if (m_savedDriverLaunchRpm >= 0.0) m_driverLaunchRpm = m_savedDriverLaunchRpm;
+    if (m_savedDriverShiftRpm >= 0.0) m_driverShiftRpm = m_savedDriverShiftRpm;
+    if (m_savedDriverDistance >= 0) m_driverDistance = std::min(2, m_savedDriverDistance);
+    if (m_savedDriverRollingKmh >= 0.0) m_driverRollingKmh = m_savedDriverRollingKmh;
+
     // Restore the layout by name: a built-in preset or a custom
     // assets/layouts/*.layout file (found by scanning the folder, which is
     // just cheap text parsing).
@@ -720,9 +729,10 @@ void EngineSimApplication::run() {
         if (m_engine.ProcessKeyDown(ysKey::Code::Tab)) {
             // Screens: 0 = dash, 1 = engine view, 2 = engine + tach,
             // 3 = keybinds, 4 = STYLE, 5 = DEMOS (the panels are also opened
-            // by the KEYBINDS / STYLE / DEMOS buttons on the dash).
+            // by the KEYBINDS / STYLE / DEMOS buttons on the dash),
+            // 6 = AUDIO (v1.8.0), 7 = ENGINE SPEC (v1.8.0).
             m_screen++;
-            if (m_screen > 5) m_screen = 0;
+            if (m_screen > 7) m_screen = 0;
             if (m_screen == 4 && m_stylePanel != nullptr) refreshStyleLists();
             if (m_screen == 5 && m_demoPanel != nullptr) scanDemos();
         }
@@ -836,11 +846,19 @@ void EngineSimApplication::loadEngine(
     m_nitrousEmptyWarned = false;
     m_dragRunActive = false;
     m_dragQuarterDone = false;
+    m_dragHalfDone = false;
+    m_dragMileDone = false;
+    m_dragRunRolling = false;
     m_dragRunTime = 0.0;
     m_dragTime60 = -1.0;
     m_dragTime100 = -1.0;
+    m_dragTime300 = -1.0;
     m_dragTimeQuarter = -1.0;
+    m_dragTimeHalf = -1.0;
+    m_dragTimeMile = -1.0;
     m_dragTrapSpeed = 0.0;
+    m_dragTrapHalf = 0.0;
+    m_dragTrapMile = 0.0;
     m_testDriver = false;
     m_testDriverState = 0;
     m_testDriverTimer = 0.0;
@@ -973,6 +991,10 @@ void EngineSimApplication::loadEngine(
     m_wasKnocking = false;
     applyConvolution();
 
+    // v1.8.0: the live tuning is app-level, so it carries across engine loads.
+    applyTurboPitch();
+    applyBoostTrim();
+
     // Carried / saved settings override the script / app defaults: the audio
     // trims, simulation frequency and the auto-shift / exhaust cutout toggles.
     {
@@ -1051,8 +1073,259 @@ void EngineSimApplication::applyConvolution() {
 }
 
 // -----------------------------------------------------------------------------
-// Settings persistence (settings.cfg in the working directory)
+// v1.8.0: live tuning - turbo pitch, boost trim, audio mixer & spec page
 // -----------------------------------------------------------------------------
+
+void EngineSimApplication::applyTurboPitch() {
+    if (m_simulator == nullptr) return;
+    m_simulator->synthesizer().setTurboPitch(static_cast<float>(m_turboPitch));
+}
+
+void EngineSimApplication::applyBoostTrim() {
+    if (m_iceEngine == nullptr) return;
+    for (int i = 0; i < m_iceEngine->getTurbochargerCount(); ++i) {
+        Turbocharger *turbo = m_iceEngine->getTurbocharger(i);
+        if (turbo != nullptr) turbo->setBoostTrim(m_boostTrim);
+    }
+}
+
+// AUDIO mixer page (screen 6): rows 0..5 (volume, convolution, high-frequency
+// gain, low-frequency noise, high-frequency noise, simulation frequency).
+// These replace the old [Z]/[X]/[C]/[V]/[B]/[N] + wheel hotkeys.
+void EngineSimApplication::adjustAudioTrim(int row, int direction) {
+    if (m_simulator == nullptr || direction == 0) return;
+
+    Synthesizer::AudioParameters audioParams =
+        m_simulator->synthesizer().getAudioParameters();
+
+    switch (row) {
+        case 0: // volume
+            audioParams.volume = static_cast<float>(
+                clamp(audioParams.volume + direction * 0.05));
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 1: // convolution (exhaust reverb)
+            m_convolutionUser = clamp(m_convolutionUser + direction * 0.10, 0.0, 4.0);
+            applyConvolution();
+            break;
+        case 2: // high-frequency gain
+            audioParams.dF_F_mix = static_cast<float>(
+                clamp(audioParams.dF_F_mix + direction * 0.001, 0.0, 0.01));
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 3: // low-frequency noise
+            audioParams.airNoise = static_cast<float>(
+                clamp(audioParams.airNoise + direction * 0.05));
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 4: // high-frequency noise
+            audioParams.inputSampleNoise = static_cast<float>(
+                clamp(audioParams.inputSampleNoise + direction * 0.05));
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 5: { // simulation frequency
+            double frequency = m_simulator->getSimulationFrequency();
+            frequency = (direction > 0) ? frequency * 1.15 : frequency / 1.15;
+            m_simulator->setSimulationFrequency(
+                clamp(frequency, 400.0, 400000.0));
+            break;
+        }
+        default:
+            break;
+    }
+
+    m_settingsDirty = true;
+}
+
+double EngineSimApplication::getAudioTrimNormalized(int row) const {
+    if (m_simulator == nullptr) return 0.0;
+
+    Synthesizer::AudioParameters audioParams =
+        m_simulator->synthesizer().getAudioParameters();
+
+    switch (row) {
+        case 0: return clamp((double)audioParams.volume);
+        case 1: return clamp(m_convolutionUser / 4.0);
+        case 2: return clamp((double)audioParams.dF_F_mix / 0.01);
+        case 3: return clamp((double)audioParams.airNoise);
+        case 4: return clamp((double)audioParams.inputSampleNoise);
+        case 5: {
+            const double frequency = m_simulator->getSimulationFrequency();
+            return clamp(std::log(std::fmax(400.0, frequency) / 400.0)
+                / std::log(1000.0));
+        }
+        default: return 0.0;
+    }
+}
+
+std::string EngineSimApplication::getAudioTrimText(int row) const {
+    if (m_simulator == nullptr) return "-";
+
+    Synthesizer::AudioParameters audioParams =
+        m_simulator->synthesizer().getAudioParameters();
+    char buffer[48];
+
+    switch (row) {
+        case 0:
+            snprintf(buffer, sizeof(buffer), "%.0f %%", audioParams.volume * 100.0);
+            return buffer;
+        case 1:
+            snprintf(buffer, sizeof(buffer), "%.2f", m_convolutionUser);
+            return buffer;
+        case 2:
+            snprintf(buffer, sizeof(buffer), "%.1f", audioParams.dF_F_mix * 1000.0);
+            return buffer;
+        case 3:
+            snprintf(buffer, sizeof(buffer), "%.0f %%", audioParams.airNoise * 100.0);
+            return buffer;
+        case 4:
+            snprintf(buffer, sizeof(buffer), "%.0f %%", audioParams.inputSampleNoise * 100.0);
+            return buffer;
+        case 5:
+            snprintf(buffer, sizeof(buffer), "%.0f HZ",
+                (double)m_simulator->getSimulationFrequency());
+            return buffer;
+        default:
+            return "-";
+    }
+}
+
+double EngineSimApplication::getAudioLevelerNormalized() const {
+    if (m_simulator == nullptr) return 0.0;
+
+    Synthesizer::AudioParameters audioParams =
+        m_simulator->synthesizer().getAudioParameters();
+    const double gain = m_simulator->synthesizer().getLevelerGain();
+    return clamp((gain - audioParams.levelerMinGain) / audioParams.levelerMaxGain);
+}
+
+// ENGINE SPEC card (screen 7): read-only rows describing the loaded engine.
+void EngineSimApplication::getEngineSpec(std::vector<SpecRow> *rows) const {
+    rows->clear();
+    if (m_iceEngine == nullptr) return;
+
+    auto add = [rows](const std::string &label, const std::string &value) {
+        SpecRow row;
+        row.label = label;
+        row.value = value;
+        rows->push_back(row);
+    };
+
+    char buffer[160];
+
+    std::string script = getEngineScriptPath();
+    const size_t slash = script.find_last_of("/\\");
+    if (slash != std::string::npos) script = script.substr(slash + 1);
+    add("SCRIPT", script);
+
+    add("CYLINDERS", std::to_string(m_iceEngine->getCylinderCount()));
+
+    snprintf(buffer, sizeof(buffer), "%.0f CC (%.1f L)",
+        units::convert(m_iceEngine->getDisplacement(), units::cc),
+        units::convert(m_iceEngine->getDisplacement(), units::L));
+    add("DISPLACEMENT", buffer);
+
+    if (m_iceEngine->getCylinderBankCount() > 0
+        && m_iceEngine->getCrankshaftCount() > 0)
+    {
+        snprintf(buffer, sizeof(buffer), "%.1f x %.1f MM",
+            units::convert(m_iceEngine->getCylinderBank(0)->getBore(), units::mm),
+            units::convert(2.0 * m_iceEngine->getCrankshaft(0)->getThrow(), units::mm));
+        add("BORE x STROKE", buffer);
+    }
+
+    snprintf(buffer, sizeof(buffer), "%.0f RPM", units::toRpm(m_iceEngine->getRedline()));
+    add("REDLINE", buffer);
+
+    // Forced induction: one row per enabled turbo / blower (or a single row
+    // for NA). Plain engines can carry disabled placeholder turbos, so only
+    // the enabled ones are listed.
+    int enabledTurbos = 0;
+    for (int i = 0; i < m_iceEngine->getTurbochargerCount(); ++i) {
+        Turbocharger *turbo = m_iceEngine->getTurbocharger(i);
+        if (turbo != nullptr && turbo->isEnabled()) ++enabledTurbos;
+    }
+    if (enabledTurbos == 0) {
+        add("INDUCTION", "NATURALLY ASPIRATED");
+    }
+    else {
+        int shown = 0;
+        for (int i = 0; i < m_iceEngine->getTurbochargerCount(); ++i) {
+            Turbocharger *turbo = m_iceEngine->getTurbocharger(i);
+            if (turbo == nullptr || !turbo->isEnabled()) continue;
+            const Turbocharger::Parameters &p = turbo->getParameters();
+
+            std::string type;
+            if (p.superchargerType > 0) {
+                switch (p.superchargerType) {
+                    case 1: type = "ROOTS SUPERCHARGER"; break;
+                    case 2: type = "TWIN-SCREW SUPERCHARGER"; break;
+                    default: type = "CENTRIFUGAL SUPERCHARGER"; break;
+                }
+            }
+            else if (m_iceEngine->isCompoundTurbo()) type = "COMPOUND TURBO";
+            else if (m_iceEngine->isTwincharged()) type = "TWINCHARGED TURBO";
+            else if (p.variableGeometry) type = "VARIABLE-GEOMETRY TURBO";
+            else if (p.twinScroll) type = "TWIN-SCROLL TURBO";
+            else type = "TURBOCHARGER";
+            if (p.sequentialRole == 1) type += " (PRIMARY)";
+            else if (p.sequentialRole == 2) type += " (SECONDARY)";
+
+            snprintf(buffer, sizeof(buffer), "%s - %.2f BAR",
+                type.c_str(), p.maxBoost * turbo->getBoostTrim() / 100000.0);
+            const std::string label = (enabledTurbos > 1)
+                ? ("INDUCTION [" + std::to_string(shown + 1) + "]")
+                : "INDUCTION";
+            add(label, buffer);
+            ++shown;
+        }
+    }
+
+    if (m_iceEngine->hasNitrous()) {
+        snprintf(buffer, sizeof(buffer), "%.1f KG BOTTLE",
+            m_iceEngine->getNitrousCapacity());
+        add("NITROUS", buffer);
+    }
+    if (m_iceEngine->hasWaterMeth()) {
+        snprintf(buffer, sizeof(buffer), "%.1f L TANK",
+            units::convert(m_iceEngine->getWaterMethRemaining(), units::L));
+        add("WATER-METH", buffer);
+    }
+    if (m_iceEngine->getBoostLimit() > 0.0) {
+        snprintf(buffer, sizeof(buffer), "%.2f BAR", m_iceEngine->getBoostLimit() / 100000.0);
+        add("OVERBOOST LIMIT", buffer);
+    }
+
+    if (m_transmission != nullptr) {
+        std::string gearbox = std::to_string(m_transmission->getGearCount()) + "-SPEED";
+        if (m_transmission->isAutoShift()) gearbox += " AUTO";
+        add("GEARBOX", gearbox);
+    }
+    if (m_vehicle != nullptr) {
+        snprintf(buffer, sizeof(buffer), "%.0f KG", m_vehicle->getMass());
+        add("VEHICLE MASS", buffer);
+        static const char *kDriveLayouts[] = { "RWD", "FWD", "AWD" };
+        const int layoutIndex = (int)m_vehicle->getDriveLayout();
+        add("DRIVETRAIN", kDriveLayouts[(layoutIndex >= 0 && layoutIndex <= 2) ? layoutIndex : 0]);
+        snprintf(buffer, sizeof(buffer), "%.0f %%", m_vehicle->getTractionControl() * 100.0);
+        add("TRACTION CONTROL", buffer);
+    }
+
+    snprintf(buffer, sizeof(buffer), "%.0f C", m_iceEngine->getBlockTemperature() - 273.15);
+    add("BLOCK TEMPERATURE", buffer);
+
+    if (m_simulator != nullptr) {
+        snprintf(buffer, sizeof(buffer), "%.0f HZ",
+            (double)m_simulator->getSimulationFrequency());
+        add("SIM FREQUENCY", buffer);
+    }
+
+    // Live tuning values (v1.8.0).
+    snprintf(buffer, sizeof(buffer), "%.2f X", m_turboPitch);
+    add("TURBO PITCH", buffer);
+    snprintf(buffer, sizeof(buffer), "%.0f %%", m_boostTrim * 100.0);
+    add("BOOST TRIM", buffer);
+}
 
 void EngineSimApplication::loadSettings() {
     m_settingsEnginePath.clear();
@@ -1064,6 +1337,12 @@ void EngineSimApplication::loadSettings() {
     m_savedSimFrequency = -1.0;
     m_savedAutoShift = -1;
     m_savedExhaustCutout = -1;
+    m_savedTurboPitch = -1.0;
+    m_savedBoostTrim = -1.0;
+    m_savedDriverLaunchRpm = -1.0;
+    m_savedDriverShiftRpm = -1.0;
+    m_savedDriverDistance = -1;
+    m_savedDriverRollingKmh = -1.0;
 
     std::ifstream file(m_settingsPath);
     if (!file.is_open()) return;
@@ -1110,6 +1389,18 @@ void EngineSimApplication::loadSettings() {
         else if (key == "traction_control")
             m_savedTractionControl = std::fmax(0.0,
                 std::fmin(1.0, toNumber(value, -1.0)));
+        else if (key == "turbo_pitch")
+            m_savedTurboPitch = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "boost_trim")
+            m_savedBoostTrim = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "driver_launch_rpm")
+            m_savedDriverLaunchRpm = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "driver_shift_rpm")
+            m_savedDriverShiftRpm = std::fmax(0.0, toNumber(value, -1.0));
+        else if (key == "driver_distance")
+            m_savedDriverDistance = (int)toNumber(value, -1.0);
+        else if (key == "driver_rolling_kmh")
+            m_savedDriverRollingKmh = std::fmax(0.0, toNumber(value, -1.0));
         else if (key == "theme") {
             // Themes are saved by name (a file in assets/themes); older
             // versions saved an index into the built-in palette table.
@@ -1159,6 +1450,12 @@ void EngineSimApplication::saveSettings() {
     file << "auto_shift=" << (m_autoShift ? 1 : 0) << "\n";
     file << "exhaust_cutout=" << (m_exhaustCutout ? 1 : 0) << "\n";
     file << "consequences=" << (m_consequences ? 1 : 0) << "\n";
+    file << "turbo_pitch=" << m_turboPitch << "\n";
+    file << "boost_trim=" << m_boostTrim << "\n";
+    file << "driver_launch_rpm=" << m_driverLaunchRpm << "\n";
+    file << "driver_shift_rpm=" << m_driverShiftRpm << "\n";
+    file << "driver_distance=" << m_driverDistance << "\n";
+    file << "driver_rolling_kmh=" << m_driverRollingKmh << "\n";
     if (m_vehicle != nullptr) {
         file << "traction_control=" << m_vehicle->getTractionControl() << "\n";
     }
@@ -1908,6 +2205,38 @@ void EngineSimApplication::cycleDemoEngine(int direction) {
 // Drag strip timer, test driver & acceleration report (v1.5.0)
 // -----------------------------------------------------------------------------
 
+// v1.8.0: test driver target distance (m): 1/4 mile, 1/2 mile or 1 mile.
+double EngineSimApplication::getDriverDistanceMeters() const {
+    switch (m_driverDistance) {
+        case 1: return 804.672;   // 1/2 mile
+        case 2: return 1609.344;  // standing mile
+        default: return 402.336;  // 1/4 mile
+    }
+}
+
+// v1.8.0: the test driver's rolling launch restarts the drag strip timer at
+// the moment the throttle goes down. A rolling run is not eligible for
+// personal bests (they are standing-start times).
+void EngineSimApplication::restartDragRun(bool rolling) {
+    m_dragRunActive = true;
+    m_dragQuarterDone = false;
+    m_dragHalfDone = false;
+    m_dragMileDone = false;
+    m_dragRunRolling = rolling;
+    m_dragRunTime = 0.0;
+    m_dragStartDistance = (m_vehicle != nullptr)
+        ? m_vehicle->getTravelledDistance() : 0.0;
+    m_dragTime60 = -1.0;
+    m_dragTime100 = -1.0;
+    m_dragTime300 = -1.0;
+    m_dragTimeQuarter = -1.0;
+    m_dragTimeHalf = -1.0;
+    m_dragTimeMile = -1.0;
+    m_dragTrapSpeed = 0.0;
+    m_dragTrapHalf = 0.0;
+    m_dragTrapMile = 0.0;
+}
+
 void EngineSimApplication::updateDragTimer(double dt) {
     if (m_vehicle == nullptr || m_iceEngine == nullptr) return;
     if (m_infoCluster == nullptr) return;
@@ -1921,17 +2250,32 @@ void EngineSimApplication::updateDragTimer(double dt) {
     // v1.7.0: 60-0 mph braking test (runs independently of the drag run).
     updateBrakingTest(dt, speedMph);
 
+    // v1.8.0: while the test driver creeps up to its rolling launch speed the
+    // drag timer is not running - the rolling launch restarts it.
+    if (m_testDriver && m_testDriverState == 4) {
+        m_dragRunActive = false;
+        return;
+    }
+
     if (!m_dragRunActive) {
         // A run starts when the car pulls away from rest.
         if (speed > 0.3) {
             m_dragRunActive = true;
             m_dragQuarterDone = false;
+            m_dragHalfDone = false;
+            m_dragMileDone = false;
+            m_dragRunRolling = false;
             m_dragRunTime = 0.0;
             m_dragStartDistance = m_vehicle->getTravelledDistance();
             m_dragTime60 = -1.0;
             m_dragTime100 = -1.0;
+            m_dragTime300 = -1.0;
             m_dragTimeQuarter = -1.0;
+            m_dragTimeHalf = -1.0;
+            m_dragTimeMile = -1.0;
             m_dragTrapSpeed = 0.0;
+            m_dragTrapHalf = 0.0;
+            m_dragTrapMile = 0.0;
         }
         return;
     }
@@ -1940,12 +2284,17 @@ void EngineSimApplication::updateDragTimer(double dt) {
     const double distance =
         m_vehicle->getTravelledDistance() - m_dragStartDistance;
 
-    char buffer[128];
+    char buffer[160];
     if (m_dragTime60 < 0.0 && speedMph >= 60.0) {
         m_dragTime60 = m_dragRunTime;
 
         // Personal-best ghost (v1.7.0): compare against the best 0-60.
-        if (m_pbZeroSixty > 0.0) {
+        // Rolling runs (v1.8.0) are not eligible for a PB.
+        if (m_dragRunRolling) {
+            snprintf(buffer, sizeof(buffer),
+                "0-60 MPH: %.2f S  (ROLLING)", m_dragTime60);
+        }
+        else if (m_pbZeroSixty > 0.0) {
             const double delta = m_dragTime60 - m_pbZeroSixty;
             if (delta < 0.0) {
                 snprintf(buffer, sizeof(buffer),
@@ -1972,13 +2321,48 @@ void EngineSimApplication::updateDragTimer(double dt) {
         snprintf(buffer, sizeof(buffer), "0-100 KM/H: %.2f S", m_dragTime100);
         m_infoCluster->setLogMessage(buffer);
     }
+    if (m_dragTime300 < 0.0 && speedKmh >= 300.0) {
+        m_dragTime300 = m_dragRunTime;
+
+        if (m_dragRunRolling) {
+            snprintf(buffer, sizeof(buffer),
+                "0-300 KM/H: %.2f S  (ROLLING)", m_dragTime300);
+        }
+        else if (m_pbZero300 > 0.0) {
+            const double delta = m_dragTime300 - m_pbZero300;
+            if (delta < 0.0) {
+                snprintf(buffer, sizeof(buffer),
+                    "0-300 KM/H: %.2f S  NEW PB (%+.2f)", m_dragTime300, delta);
+                m_pbZero300 = m_dragTime300;
+                savePersonalBests();
+            }
+            else {
+                snprintf(buffer, sizeof(buffer),
+                    "0-300 KM/H: %.2f S  (PB %.2f, %+.2f)",
+                    m_dragTime300, m_pbZero300, delta);
+            }
+        }
+        else {
+            m_pbZero300 = m_dragTime300;
+            savePersonalBests();
+            snprintf(buffer, sizeof(buffer), "0-300 KM/H: %.2f S  (PB SET)",
+                m_dragTime300);
+        }
+        m_infoCluster->setLogMessage(buffer);
+    }
     if (!m_dragQuarterDone && distance >= 402.336) {
         m_dragQuarterDone = true;
         m_dragTimeQuarter = m_dragRunTime;
         m_dragTrapSpeed = speedKmh;
 
         // Personal-best ghost: compare the ET against the best run.
-        if (m_pbQuarterTime > 0.0) {
+        // Rolling runs (v1.8.0) are not eligible for a PB.
+        if (m_dragRunRolling) {
+            snprintf(buffer, sizeof(buffer),
+                "1/4 MILE: %.2f S @ %.0f KM/H  (ROLLING)",
+                m_dragTimeQuarter, m_dragTrapSpeed);
+        }
+        else if (m_pbQuarterTime > 0.0) {
             const double delta = m_dragTimeQuarter - m_pbQuarterTime;
             if (delta < 0.0) {
                 snprintf(buffer, sizeof(buffer),
@@ -2004,11 +2388,85 @@ void EngineSimApplication::updateDragTimer(double dt) {
         }
         m_infoCluster->setLogMessage(buffer);
     }
+    if (!m_dragHalfDone && distance >= 804.672) {
+        m_dragHalfDone = true;
+        m_dragTimeHalf = m_dragRunTime;
+        m_dragTrapHalf = speedKmh;
+
+        if (m_dragRunRolling) {
+            snprintf(buffer, sizeof(buffer),
+                "1/2 MILE: %.2f S @ %.0f KM/H  (ROLLING)",
+                m_dragTimeHalf, m_dragTrapHalf);
+        }
+        else if (m_pbHalfTime > 0.0) {
+            const double delta = m_dragTimeHalf - m_pbHalfTime;
+            if (delta < 0.0) {
+                snprintf(buffer, sizeof(buffer),
+                    "1/2 MILE: %.2f S @ %.0f KM/H  NEW PB (%+.2f S)",
+                    m_dragTimeHalf, m_dragTrapHalf, delta);
+                m_pbHalfTime = m_dragTimeHalf;
+                m_pbHalfTrap = m_dragTrapHalf;
+                savePersonalBests();
+            }
+            else {
+                snprintf(buffer, sizeof(buffer),
+                    "1/2 MILE: %.2f S @ %.0f KM/H  (PB %.2f S, %+.2f)",
+                    m_dragTimeHalf, m_dragTrapHalf, m_pbHalfTime, delta);
+            }
+        }
+        else {
+            m_pbHalfTime = m_dragTimeHalf;
+            m_pbHalfTrap = m_dragTrapHalf;
+            savePersonalBests();
+            snprintf(buffer, sizeof(buffer),
+                "1/2 MILE: %.2f S @ %.0f KM/H  (PB SET)",
+                m_dragTimeHalf, m_dragTrapHalf);
+        }
+        m_infoCluster->setLogMessage(buffer);
+    }
+    if (!m_dragMileDone && distance >= 1609.344) {
+        m_dragMileDone = true;
+        m_dragTimeMile = m_dragRunTime;
+        m_dragTrapMile = speedKmh;
+
+        if (m_dragRunRolling) {
+            snprintf(buffer, sizeof(buffer),
+                "STANDING MILE: %.2f S @ %.0f KM/H  (ROLLING)",
+                m_dragTimeMile, m_dragTrapMile);
+        }
+        else if (m_pbMileTime > 0.0) {
+            const double delta = m_dragTimeMile - m_pbMileTime;
+            if (delta < 0.0) {
+                snprintf(buffer, sizeof(buffer),
+                    "STANDING MILE: %.2f S @ %.0f KM/H  NEW PB (%+.2f S)",
+                    m_dragTimeMile, m_dragTrapMile, delta);
+                m_pbMileTime = m_dragTimeMile;
+                m_pbMileTrap = m_dragTrapMile;
+                savePersonalBests();
+            }
+            else {
+                snprintf(buffer, sizeof(buffer),
+                    "STANDING MILE: %.2f S @ %.0f KM/H  (PB %.2f S, %+.2f)",
+                    m_dragTimeMile, m_dragTrapMile, m_pbMileTime, delta);
+            }
+        }
+        else {
+            m_pbMileTime = m_dragTimeMile;
+            m_pbMileTrap = m_dragTrapMile;
+            savePersonalBests();
+            snprintf(buffer, sizeof(buffer),
+                "STANDING MILE: %.2f S @ %.0f KM/H  (PB SET)",
+                m_dragTimeMile, m_dragTrapMile);
+        }
+        m_infoCluster->setLogMessage(buffer);
+    }
 
     // The run ends when the car comes back to a stop.
     if (speed < 0.2) {
         m_dragRunActive = false;
-        if (m_dragTime60 > 0.0 || m_dragTime100 > 0.0 || m_dragQuarterDone) {
+        if (m_dragTime60 > 0.0 || m_dragTime100 > 0.0 || m_dragTime300 > 0.0
+            || m_dragQuarterDone || m_dragHalfDone || m_dragMileDone)
+        {
             writeAccelReport();
         }
     }
@@ -2120,20 +2578,50 @@ void EngineSimApplication::writeAccelReport() {
         out << "0-100 km/h : n/a\n";
     }
 
+    if (m_dragTime300 > 0.0) {
+        out << std::setprecision(2) << "0-300 km/h : " << m_dragTime300 << " s\n";
+    }
+    else {
+        out << "0-300 km/h : n/a\n";
+    }
+
     if (m_dragQuarterDone) {
-        out << "1/4 mile   : " << m_dragTimeQuarter << " s @ "
+        out << std::setprecision(2) << "1/4 mile   : " << m_dragTimeQuarter << " s @ "
             << std::setprecision(1) << m_dragTrapSpeed << " km/h\n";
     }
     else {
         out << "1/4 mile   : n/a\n";
     }
+    if (m_dragHalfDone) {
+        out << std::setprecision(2) << "1/2 mile   : " << m_dragTimeHalf << " s @ "
+            << std::setprecision(1) << m_dragTrapHalf << " km/h\n";
+    }
+    else {
+        out << "1/2 mile   : n/a\n";
+    }
+    if (m_dragMileDone) {
+        out << std::setprecision(2) << "1 mile     : " << m_dragTimeMile << " s @ "
+            << std::setprecision(1) << m_dragTrapMile << " km/h\n";
+    }
+    else {
+        out << "1 mile     : n/a\n";
+    }
 
     // v1.7.0: personal bests (drag ghost) at the bottom of the report.
     out << "\n";
-    if (m_pbZeroSixty > 0.0) out << "PB 0-60 mph : " << m_pbZeroSixty << " s\n";
+    if (m_pbZeroSixty > 0.0) out << std::setprecision(2) << "PB 0-60 mph : " << m_pbZeroSixty << " s\n";
+    if (m_pbZero300 > 0.0) out << std::setprecision(2) << "PB 0-300 km/h : " << m_pbZero300 << " s\n";
     if (m_pbQuarterTime > 0.0) {
-        out << "PB 1/4 mile : " << m_pbQuarterTime << " s @ "
+        out << std::setprecision(2) << "PB 1/4 mile : " << m_pbQuarterTime << " s @ "
             << std::setprecision(1) << m_pbQuarterTrap << " km/h\n";
+    }
+    if (m_pbHalfTime > 0.0) {
+        out << std::setprecision(2) << "PB 1/2 mile : " << m_pbHalfTime << " s @ "
+            << std::setprecision(1) << m_pbHalfTrap << " km/h\n";
+    }
+    if (m_pbMileTime > 0.0) {
+        out << std::setprecision(2) << "PB 1 mile   : " << m_pbMileTime << " s @ "
+            << std::setprecision(1) << m_pbMileTrap << " km/h\n";
     }
     if (m_pbBraking > 0.0) {
         out << "PB 60-0 mph : " << std::setprecision(1) << m_pbBraking << " m\n";
@@ -2192,6 +2680,11 @@ void EngineSimApplication::writeBrakingReport() {
 bool EngineSimApplication::loadPersonalBests() {
     m_pbQuarterTime = -1.0;
     m_pbQuarterTrap = -1.0;
+    m_pbHalfTime = -1.0;
+    m_pbHalfTrap = -1.0;
+    m_pbMileTime = -1.0;
+    m_pbMileTrap = -1.0;
+    m_pbZero300 = -1.0;
     m_pbZeroSixty = -1.0;
     m_pbBraking = -1.0;
 
@@ -2217,6 +2710,11 @@ bool EngineSimApplication::loadPersonalBests() {
 
         if (key == "quarter_time") m_pbQuarterTime = value;
         else if (key == "quarter_trap_kmh") m_pbQuarterTrap = value;
+        else if (key == "half_time") m_pbHalfTime = value;
+        else if (key == "half_trap_kmh") m_pbHalfTrap = value;
+        else if (key == "mile_time") m_pbMileTime = value;
+        else if (key == "mile_trap_kmh") m_pbMileTrap = value;
+        else if (key == "zero_to_300") m_pbZero300 = value;
         else if (key == "zero_to_sixty") m_pbZeroSixty = value;
         else if (key == "braking_60_0_m") m_pbBraking = value;
     }
@@ -2225,7 +2723,9 @@ bool EngineSimApplication::loadPersonalBests() {
 }
 
 void EngineSimApplication::savePersonalBests() {
-    if (m_pbQuarterTime <= 0.0 && m_pbZeroSixty <= 0.0 && m_pbBraking <= 0.0) {
+    if (m_pbQuarterTime <= 0.0 && m_pbZeroSixty <= 0.0 && m_pbBraking <= 0.0
+        && m_pbHalfTime <= 0.0 && m_pbMileTime <= 0.0 && m_pbZero300 <= 0.0)
+    {
         return;
     }
 
@@ -2244,9 +2744,20 @@ void EngineSimApplication::savePersonalBests() {
     out << "# ES2D Turbo Version personal bests - written by the game\n";
     out << std::fixed << std::setprecision(3);
     if (m_pbZeroSixty > 0.0) out << "zero_to_sixty=" << m_pbZeroSixty << "\n";
+    if (m_pbZero300 > 0.0) out << "zero_to_300=" << m_pbZero300 << "\n";
     if (m_pbQuarterTime > 0.0) {
         out << "quarter_time=" << m_pbQuarterTime << "\n";
         out << std::setprecision(2) << "quarter_trap_kmh=" << m_pbQuarterTrap << "\n";
+        out << std::setprecision(3);
+    }
+    if (m_pbHalfTime > 0.0) {
+        out << "half_time=" << m_pbHalfTime << "\n";
+        out << std::setprecision(2) << "half_trap_kmh=" << m_pbHalfTrap << "\n";
+        out << std::setprecision(3);
+    }
+    if (m_pbMileTime > 0.0) {
+        out << "mile_time=" << m_pbMileTime << "\n";
+        out << std::setprecision(2) << "mile_trap_kmh=" << m_pbMileTrap << "\n";
         out << std::setprecision(3);
     }
     if (m_pbBraking > 0.0) {
@@ -2268,7 +2779,25 @@ void EngineSimApplication::updateTestDriver(double dt) {
     const double rpm = m_iceEngine->getRpm();
     const double redline = units::toRpm(m_iceEngine->getRedline());
 
+    // v1.8.0 test driver tuning: launch rpm ([C] + wheel), target distance
+    // ([B] + wheel) and the rolling start ([N] + wheel). 0 = auto.
+    const double launchTarget = (m_driverLaunchRpm > 0.0)
+        ? std::fmin(redline * 0.95, m_driverLaunchRpm)
+        : redline * 0.55;
+    const double distanceTarget = getDriverDistanceMeters();
+
     m_testDriverTimer += dt;
+
+    auto abort = [this](const char *message) {
+        m_testDriver = false;
+        m_autoShift = m_testDriverPrevAutoShift;
+        m_driverThrottle = 0.0;
+        m_driverClutch = 1.0;
+        m_driverBrake = 0.0;
+        m_driverStarter = false;
+        m_testDriverState = 0;
+        if (m_infoCluster != nullptr) m_infoCluster->setLogMessage(message);
+    };
 
     switch (m_testDriverState) {
         case 0: // waiting for the car to be at rest
@@ -2278,16 +2807,30 @@ void EngineSimApplication::updateTestDriver(double dt) {
             m_driverStarter = false;
 
             if (speed < 0.3) {
-                // Get ready: ignition on, 1st gear, clutch out, WOT to build
-                // launch revs (cranking the engine if it is not running).
+                // Get ready: ignition on, 1st gear (cranking the engine if it
+                // is not running).
                 m_iceEngine->getIgnitionModule()->m_enabled = true;
                 if (transmission->getGear() != 0) transmission->changeGear(0);
-                m_driverThrottle = 1.0;
-                m_driverClutch = 0.0;
-                m_driverStarter = true;
                 m_testDriverTimer = 0.0;
-                m_testDriverState = 1;
-                m_infoCluster->setLogMessage("TEST DRIVER: STAGING");
+
+                if (m_driverRollingKmh > 0.0) {
+                    // Rolling start (v1.8.0): creep up to the rolling speed with
+                    // the clutch engaged, then floor it.
+                    m_driverThrottle = 0.25;
+                    m_driverClutch = 1.0;
+                    m_driverStarter = true;
+                    m_testDriverState = 4;
+                    m_infoCluster->setLogMessage(
+                        "TEST DRIVER: ROLLING TO LAUNCH SPEED");
+                }
+                else {
+                    // Standing start: clutch out, WOT to build launch revs.
+                    m_driverThrottle = 1.0;
+                    m_driverClutch = 0.0;
+                    m_driverStarter = true;
+                    m_testDriverState = 1;
+                    m_infoCluster->setLogMessage("TEST DRIVER: STAGING");
+                }
             }
             break;
 
@@ -2297,24 +2840,41 @@ void EngineSimApplication::updateTestDriver(double dt) {
             m_driverBrake = 0.0;
             m_driverStarter = (rpm < 400.0);
 
-            if (rpm >= redline * 0.55) {
+            if (rpm >= launchTarget) {
                 // Dump the clutch.
                 m_driverClutch = 1.0;
                 m_driverStarter = false;
                 m_testDriverTimer = 0.0;
+                m_testDriverStartDistance = m_vehicle->getTravelledDistance();
                 m_testDriverState = 2;
                 m_infoCluster->setLogMessage("TEST DRIVER: LAUNCH");
             }
             else if (m_testDriverTimer > 8.0) {
-                m_testDriver = false;
-                m_autoShift = m_testDriverPrevAutoShift;
-                m_driverThrottle = 0.0;
-                m_driverClutch = 1.0;
-                m_driverBrake = 0.0;
+                abort("TEST DRIVER: ABORTED (ENGINE DID NOT START)");
+            }
+            break;
+        }
+
+        case 4: { // rolling to the launch speed (rolling start)
+            m_driverThrottle = 0.25;
+            m_driverClutch = 1.0;
+            m_driverBrake = 0.0;
+            m_driverStarter = (rpm < 400.0);
+
+            const double rollingSpeed = m_driverRollingKmh / 3.6;
+            if (speed >= rollingSpeed) {
+                // Launch: floor it and restart the drag strip timer (rolling
+                // runs are logged but do not count for personal bests).
+                m_driverThrottle = 1.0;
                 m_driverStarter = false;
-                m_testDriverState = 0;
-                m_infoCluster->setLogMessage(
-                    "TEST DRIVER: ABORTED (ENGINE DID NOT START)");
+                m_testDriverTimer = 0.0;
+                m_testDriverStartDistance = m_vehicle->getTravelledDistance();
+                restartDragRun(true);
+                m_testDriverState = 2;
+                m_infoCluster->setLogMessage("TEST DRIVER: ROLLING LAUNCH");
+            }
+            else if (m_testDriverTimer > 30.0) {
+                abort("TEST DRIVER: ABORTED (ROLLING SPEED NOT REACHED)");
             }
             break;
         }
@@ -2325,8 +2885,11 @@ void EngineSimApplication::updateTestDriver(double dt) {
             m_driverBrake = 0.0;
             m_driverStarter = false;
 
-            if (m_dragQuarterDone || m_testDriverTimer > 60.0) {
-                // Quarter mile done (or too slow): brake to a stop.
+            if (m_vehicle->getTravelledDistance() - m_testDriverStartDistance
+                    >= distanceTarget
+                || m_testDriverTimer > 120.0)
+            {
+                // Target distance done (or too slow): brake to a stop.
                 m_driverThrottle = 0.0;
                 m_driverBrake = 1.0;
                 m_testDriverTimer = 0.0;
@@ -3020,89 +3583,129 @@ void EngineSimApplication::processEngineInput() {
     const int mouseWheelDelta = mouseWheel - m_lastMouseWheel;
     m_lastMouseWheel = mouseWheel;
 
+    // v1.8.0: the audio trims moved to the AUDIO page (screen 6, [Tab]), so
+    // these wheel hotkeys are free for live tuning.
+    // The raw wheel delta is 120 per notch (WHEEL_DELTA): work in notches.
+    const double wheelNotches = mouseWheelDelta / 120.0;
     bool fineControlInUse = false;
     if (m_engine.IsKeyDown(ysKey::Code::Z)) {
-        const double rate = fineControlMode
-            ? 0.001
-            : 0.01;
+        // [Z] + wheel: turbo / blower whine pitch (0.50x .. 2.00x).
+        if (mouseWheelDelta != 0) {
+            const double step = fineControlMode ? 0.01 : 0.05;
+            m_turboPitch = clamp(m_turboPitch + wheelNotches * step, 0.50, 2.00);
+            applyTurboPitch();
+            m_settingsDirty = true;
 
-        Synthesizer::AudioParameters audioParams = m_simulator->synthesizer().getAudioParameters();
-        audioParams.volume = clamp(audioParams.volume + mouseWheelDelta * rate * dt);
-
-        m_simulator->synthesizer().setAudioParameters(audioParams);
+            char buffer[64];
+            snprintf(buffer, sizeof(buffer), "TURBO PITCH: %.2fx", m_turboPitch);
+            m_infoCluster->setLogMessage(buffer);
+        }
         fineControlInUse = true;
-        m_settingsDirty = true;
-
-        m_infoCluster->setLogMessage("[Z] - Set volume to " + std::to_string(audioParams.volume));
     }
     else if (m_engine.IsKeyDown(ysKey::Code::X)) {
-        const double rate = fineControlMode
-            ? 0.001
-            : 0.01;
+        // [X] + wheel: live boost trim (10% .. 120% of max_boost).
+        if (mouseWheelDelta != 0) {
+            const double step = fineControlMode ? 0.01 : 0.05;
+            m_boostTrim = clamp(m_boostTrim + wheelNotches * step, 0.10, 1.20);
+            applyBoostTrim();
+            m_settingsDirty = true;
 
-        m_convolutionUser = clamp(m_convolutionUser + mouseWheelDelta * rate * dt);
-        applyConvolution();
+            double targetBar = 0.0;
+            for (int i = 0; i < m_iceEngine->getTurbochargerCount(); ++i) {
+                Turbocharger *turbo = m_iceEngine->getTurbocharger(i);
+                if (turbo != nullptr && turbo->isEnabled()) {
+                    targetBar += turbo->getParameters().maxBoost * m_boostTrim / 100000.0;
+                }
+            }
+
+            char buffer[96];
+            if (m_iceEngine->getTurbochargerCount() > 0) {
+                snprintf(buffer, sizeof(buffer), "BOOST TRIM: %.0f%% (%.2f BAR TARGET)",
+                    m_boostTrim * 100.0, targetBar);
+            }
+            else {
+                snprintf(buffer, sizeof(buffer), "BOOST TRIM: %.0f%% (NO BOOSTED ENGINE)",
+                    m_boostTrim * 100.0);
+            }
+            m_infoCluster->setLogMessage(buffer);
+        }
         fineControlInUse = true;
-        m_settingsDirty = true;
-
-        m_infoCluster->setLogMessage("[X] - Set convolution level to " + std::to_string(m_convolutionUser));
     }
     else if (m_engine.IsKeyDown(ysKey::Code::C)) {
-        const double rate = fineControlMode
-            ? 0.00001
-            : 0.001;
+        // [C] + wheel: test driver launch rpm (100 rpm steps, 20 with Space).
+        if (mouseWheelDelta != 0) {
+            const double redline = units::toRpm(m_iceEngine->getRedline());
+            double launch = (m_driverLaunchRpm > 0.0)
+                ? m_driverLaunchRpm : redline * 0.55;
+            launch += wheelNotches * (fineControlMode ? 20.0 : 100.0);
+            launch = clamp(launch, 800.0, redline * 0.95);
+            m_driverLaunchRpm = std::round(launch / 10.0) * 10.0;
+            m_settingsDirty = true;
 
-        Synthesizer::AudioParameters audioParams = m_simulator->synthesizer().getAudioParameters();
-        audioParams.dF_F_mix = clamp(audioParams.dF_F_mix + mouseWheelDelta * rate * dt);
-
-        m_simulator->synthesizer().setAudioParameters(audioParams);
+            char buffer[64];
+            snprintf(buffer, sizeof(buffer), "TEST DRIVER LAUNCH RPM: %.0f", m_driverLaunchRpm);
+            m_infoCluster->setLogMessage(buffer);
+        }
         fineControlInUse = true;
-        m_settingsDirty = true;
-
-        m_infoCluster->setLogMessage("[C] - Set high freq. gain to " + std::to_string(audioParams.dF_F_mix));
     }
     else if (m_engine.IsKeyDown(ysKey::Code::V)) {
-        const double rate = fineControlMode
-            ? 0.001
-            : 0.01;
+        // [V] + wheel: test driver shift rpm (100 rpm steps, 20 with Space).
+        if (mouseWheelDelta != 0) {
+            const double redline = units::toRpm(m_iceEngine->getRedline());
+            double shift = (m_driverShiftRpm > 0.0)
+                ? m_driverShiftRpm : redline * 0.96;
+            shift += wheelNotches * (fineControlMode ? 20.0 : 100.0);
+            shift = clamp(shift, 1500.0, redline);
+            m_driverShiftRpm = std::round(shift / 10.0) * 10.0;
+            m_settingsDirty = true;
 
-        Synthesizer::AudioParameters audioParams = m_simulator->synthesizer().getAudioParameters();
-        audioParams.airNoise = clamp(audioParams.airNoise + mouseWheelDelta * rate * dt);
-
-        m_simulator->synthesizer().setAudioParameters(audioParams);
+            char buffer[64];
+            snprintf(buffer, sizeof(buffer), "TEST DRIVER SHIFT RPM: %.0f", m_driverShiftRpm);
+            m_infoCluster->setLogMessage(buffer);
+        }
         fineControlInUse = true;
-        m_settingsDirty = true;
-
-        m_infoCluster->setLogMessage("[V] - Set low freq. noise to " + std::to_string(audioParams.airNoise));
     }
     else if (m_engine.IsKeyDown(ysKey::Code::B)) {
-        const double rate = fineControlMode
-            ? 0.001
-            : 0.01;
+        // [B] + wheel: test driver distance (1/4 mile -> 1/2 mile -> 1 mile).
+        if (mouseWheelDelta != 0) {
+            int distance = m_driverDistance + (wheelNotches > 0.0 ? 1 : -1);
+            distance = ((distance % 3) + 3) % 3;
+            m_driverDistance = distance;
+            m_settingsDirty = true;
 
-        Synthesizer::AudioParameters audioParams = m_simulator->synthesizer().getAudioParameters();
-        audioParams.inputSampleNoise = clamp(audioParams.inputSampleNoise + mouseWheelDelta * rate * dt);
-
-        m_simulator->synthesizer().setAudioParameters(audioParams);
+            static const char *kDistances[] = { "1/4 MILE", "1/2 MILE", "1 MILE" };
+            m_infoCluster->setLogMessage(
+                std::string("TEST DRIVER DISTANCE: ") + kDistances[distance]);
+        }
         fineControlInUse = true;
-        m_settingsDirty = true;
-
-        m_infoCluster->setLogMessage("[B] - Set high freq. noise to " + std::to_string(audioParams.inputSampleNoise));
     }
     else if (m_engine.IsKeyDown(ysKey::Code::N)) {
-        const double rate = fineControlMode
-            ? 10.0
-            : 100.0;
+        // [N] + wheel: test driver rolling start speed (OFF / 30 / 60 / 90 / 120 km/h).
+        if (mouseWheelDelta != 0) {
+            static const double kRollingSpeeds[] = { 0.0, 30.0, 60.0, 90.0, 120.0 };
+            int index = 0;
+            for (int i = 1; i < 5; ++i) {
+                if (std::fabs(m_driverRollingKmh - kRollingSpeeds[i])
+                    < std::fabs(m_driverRollingKmh - kRollingSpeeds[index]))
+                {
+                    index = i;
+                }
+            }
+            index = (int)clamp(index + (wheelNotches > 0.0 ? 1 : -1), 0, 4);
+            m_driverRollingKmh = kRollingSpeeds[index];
+            m_settingsDirty = true;
 
-        const double newSimulationFrequency = clamp(
-            m_simulator->getSimulationFrequency() + mouseWheelDelta * rate * dt,
-            400.0, 400000.0);
-
-        m_simulator->setSimulationFrequency(newSimulationFrequency);
+            char buffer[64];
+            if (m_driverRollingKmh > 0.0) {
+                snprintf(buffer, sizeof(buffer), "TEST DRIVER ROLLING START: %.0f KM/H",
+                    m_driverRollingKmh);
+            }
+            else {
+                snprintf(buffer, sizeof(buffer), "TEST DRIVER ROLLING START: OFF");
+            }
+            m_infoCluster->setLogMessage(buffer);
+        }
         fineControlInUse = true;
-        m_settingsDirty = true;
-
-        m_infoCluster->setLogMessage("[N] - Set simulation freq to " + std::to_string(m_simulator->getSimulationFrequency()));
     }
     else if (m_engine.IsKeyDown(ysKey::Code::G) && m_simulator->m_dyno.m_hold) {
         if (mouseWheelDelta > 0) {
@@ -3356,8 +3959,13 @@ void EngineSimApplication::processEngineInput() {
         if (m_testDriver) {
             m_testDriverPrevAutoShift = m_autoShift;
             m_autoShift = true;
-            m_infoCluster->setLogMessage(
-                "TEST DRIVER ON - AUTO RUN WHEN STOPPED");
+
+            static const char *kDistances[] = { "1/4 MILE", "1/2 MILE", "1 MILE" };
+            char buffer[96];
+            snprintf(buffer, sizeof(buffer), "TEST DRIVER ON - %s%s",
+                kDistances[(m_driverDistance >= 0 && m_driverDistance <= 2) ? m_driverDistance : 0],
+                (m_driverRollingKmh > 0.0) ? " (ROLLING START)" : "");
+            m_infoCluster->setLogMessage(buffer);
         }
         else {
             m_autoShift = m_testDriverPrevAutoShift;
@@ -3468,9 +4076,13 @@ void EngineSimApplication::processEngineInput() {
         const double rpm = std::abs(engine->getRpm());
         const double redline = units::toRpm(engine->getRedline());
 
-        const double upRpm = (transmission->getUpshiftRpm() > 0.0)
-            ? units::toRpm(transmission->getUpshiftRpm())
-            : redline * 0.96;
+        // v1.8.0: the test driver's shift rpm ([V] + wheel) overrides the
+        // transmission's upshift threshold while the driver is running.
+        const double upRpm = (m_testDriver && m_driverShiftRpm > 0.0)
+            ? std::fmin(redline, m_driverShiftRpm)
+            : (transmission->getUpshiftRpm() > 0.0)
+                ? units::toRpm(transmission->getUpshiftRpm())
+                : redline * 0.96;
         const double downRpm = (transmission->getDownshiftRpm() > 0.0)
             ? units::toRpm(transmission->getDownshiftRpm())
             : upRpm * 0.55;
@@ -3588,6 +4200,8 @@ void EngineSimApplication::renderScene() {
         m_keybindsPanel->setActive(false);
         m_stylePanel->setActive(false);
         m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
 
         // Per-element overrides: only custom layouts use them.
         for (int i = 0; i < (int)DashElement::Count; ++i) {
@@ -3774,6 +4388,8 @@ void EngineSimApplication::renderScene() {
         m_keybindsPanel->setActive(false);
         m_stylePanel->setActive(false);
         m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
     }
     else if (m_screen == 2) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
@@ -3803,6 +4419,8 @@ void EngineSimApplication::renderScene() {
         m_keybindsPanel->setActive(false);
         m_stylePanel->setActive(false);
         m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
     }
     else if (m_screen == 3) {
         // Keybinds screen: one page listing every key binding.
@@ -3826,6 +4444,8 @@ void EngineSimApplication::renderScene() {
         m_demoButton->setActive(false);
         m_stylePanel->setActive(false);
         m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
 
         m_keybindsPanel->m_bounds = windowBounds;
         m_keybindsPanel->activate();
@@ -3853,6 +4473,8 @@ void EngineSimApplication::renderScene() {
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
         m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
 
         m_stylePanel->m_bounds = windowBounds;
         m_stylePanel->activate();
@@ -3880,10 +4502,71 @@ void EngineSimApplication::renderScene() {
         m_demoButton->setActive(false);
         m_keybindsPanel->setActive(false);
         m_stylePanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
 
         m_demoPanel->m_bounds = windowBounds;
         m_demoPanel->activate();
         m_demoPanel->setActive(true);
+    }
+    else if (m_screen == 6) {
+        // AUDIO screen (v1.8.0): the audio mixer page (replaces the old
+        // [Z]/[X]/[C]/[V]/[B]/[N] + wheel hotkeys).
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
+        m_specPanel->setActive(false);
+
+        m_audioPanel->m_bounds = windowBounds;
+        m_audioPanel->activate();
+        m_audioPanel->setActive(true);
+    }
+    else if (m_screen == 7) {
+        // ENGINE SPEC screen (v1.8.0): a read-only card of the loaded engine.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+
+        m_specPanel->m_bounds = windowBounds;
+        m_specPanel->activate();
+        m_specPanel->setActive(true);
     }
 
     const float cameraAspectRatio =
@@ -3945,6 +4628,8 @@ void EngineSimApplication::refreshUserInterface() {
     m_keybindsPanel = m_uiManager.getRoot()->addElement<KeybindsPanel>();
     m_stylePanel = m_uiManager.getRoot()->addElement<StylePanel>();
     m_demoPanel = m_uiManager.getRoot()->addElement<DemoPanel>();
+    m_audioPanel = m_uiManager.getRoot()->addElement<AudioPanel>();
+    m_specPanel = m_uiManager.getRoot()->addElement<SpecPanel>();
 
     m_infoCluster->setEngine(m_iceEngine);
     m_rightGaugeCluster->m_simulator = m_simulator;

@@ -259,6 +259,11 @@ void Synthesizer::setTurboAudioSample(
     m_turboAudio.setSample(channel, slot, data, sampleCount);
 }
 
+void Synthesizer::setTurboPitch(float scale) {
+    std::lock_guard<std::mutex> lock(m_inputLock);
+    m_turboAudio.setPitchScale(scale);
+}
+
 void Synthesizer::endInputBlock() {
     std::unique_lock<std::mutex> lk(m_inputLock); 
 

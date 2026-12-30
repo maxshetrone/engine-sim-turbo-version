@@ -29,6 +29,12 @@ class TurboAudioSynthesizer {
             float wastegateVolume = 0.15f;
             float blowOffVolume = 0.30f;
 
+            // 1 = a blow-off valve is fitted (blow_off_valve > 0 on the
+            // turbocharger): lifting off at boost blows off ("psshh") and the
+            // compressor does not surge. 0 = no valve: the lift-off gives the
+            // surge flutter ("stutututu") instead (v1.8.0).
+            float blowOffAvailable = 1.0f;
+
             float audioVolume = 1.0f;    // scales everything this channel emits
             float spoolVolume = 1.0f;    // scales the continuous spool layers
             float flutterVolume = 1.0f;  // scales the surge/flutter layer
@@ -61,6 +67,10 @@ class TurboAudioSynthesizer {
         // rate) that replaces the generated sound for the given slot.
         // Must be called before the audio rendering thread starts.
         void setSample(int channel, int slot, const int16_t *data, int sampleCount);
+
+        // Global pitch multiplier for the pitched layers (the whistle and the
+        // blade-pass tone; v1.8.0 live turbo pitch control). 1.0 = as scripted.
+        void setPitchScale(float scale);
 
         // Generates the next mono sample of all turbo layers
         float fast_f();
@@ -99,6 +109,8 @@ class TurboAudioSynthesizer {
         std::vector<float> m_samples[SampleSlotCount][MaxChannels];
 
         double m_sampleRate;
+        float m_pendingPitchScale = 1.0f;
+        float m_activePitchScale = 1.0f;
 };
 
 #endif /* ATG_ENGINE_SIM_TURBO_AUDIO_H */

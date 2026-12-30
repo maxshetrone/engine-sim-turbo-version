@@ -57,6 +57,11 @@ void TurboAudioSynthesizer::snapshot() {
     for (int i = 0; i < MaxChannels; ++i) {
         m_active[i] = m_pending[i];
     }
+    m_activePitchScale = m_pendingPitchScale;
+}
+
+void TurboAudioSynthesizer::setPitchScale(float scale) {
+    m_pendingPitchScale = (scale > 0.0f) ? scale : 0.0f;
 }
 
 float TurboAudioSynthesizer::random(unsigned int &state) {
@@ -116,7 +121,7 @@ float TurboAudioSynthesizer::fast_f() {
         float whistleFrequency =
             (p.whistleMinFrequency
              + (p.whistleMaxFrequency - p.whistleMinFrequency) * std::pow(whistleDrive, 0.85f))
-            * p.whistlePitchScale;
+            * p.whistlePitchScale * m_activePitchScale;
         whistleFrequency = std::fmin(0.45f * (float)m_sampleRate, std::fmax(30.0f, whistleFrequency));
         s.smoothedWhistleFrequency +=
             (whistleFrequency - s.smoothedWhistleFrequency) * 0.0015f;
@@ -154,7 +159,8 @@ float TurboAudioSynthesizer::fast_f() {
         // Kept low on purpose: 12 blades at the 160k rpm shaft cap land at
         // ~1.6 kHz (the old 0.125 factor put the tone at 4 kHz - shrill).
         const float bladeFrequency =
-            (p.shaftSpeed / 6.28318530718f) * p.bladeCount * 0.05f;
+            (p.shaftSpeed / 6.28318530718f) * p.bladeCount * 0.05f
+            * m_activePitchScale;
         if (bladeFrequency > 20.0f) {
             s.bladePassPhase += 2.0 * 3.14159265359 * bladeFrequency / m_sampleRate;
             if (s.bladePassPhase > 6.28318530718) s.bladePassPhase -= 6.28318530718;
@@ -168,7 +174,11 @@ float TurboAudioSynthesizer::fast_f() {
                 std::fmin(0.95f, std::fmax(0.0f, p.surgeThreshold));
             const float surgeStrength =
                 std::fmax(0.0f, p.surgeStrength);
-            const bool surgeCondition = (throttle < 0.12f && spool > surgeThreshold);
+            // A blow-off valve vents the charge on lift-off, so a car with one
+            // does not compressor-surge - the flutter is only for BOV-less
+            // turbos (v1.8.0).
+            const bool surgeCondition = (throttle < 0.12f && spool > surgeThreshold)
+                && p.blowOffAvailable < 0.5f;
             const std::vector<float> &surgeSample = m_samples[SampleSlotSurge][c];
 
             if (!surgeSample.empty()) {
@@ -266,9 +276,11 @@ float TurboAudioSynthesizer::fast_f() {
         }
 
         // --- Blow-off: single "psshh" when the throttle snaps shut at boost ---
+        // Only when a blow-off valve is fitted (blow_off_valve > 0); a turbo
+        // without one surges instead (v1.8.0).
         {
-            const bool blowOffEdge =
-                (s.previousThrottle > 0.35f && throttle < 0.15f && spool > 0.30f);
+            const bool blowOffEdge = (p.blowOffAvailable > 0.5f)
+                && (s.previousThrottle > 0.35f && throttle < 0.15f && spool > 0.30f);
             const std::vector<float> &blowOffSample = m_samples[SampleSlotBlowOff][c];
 
             if (!blowOffSample.empty()) {

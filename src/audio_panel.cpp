@@ -1,0 +1,164 @@
+#include "../include/audio_panel.h"
+
+#include "../include/engine_sim_application.h"
+#include "../include/ui_utilities.h"
+
+#include <cmath>
+#include <cstdio>
+
+namespace {
+
+const char *kRowLabels[] = {
+    "VOLUME",
+    "CONVOLUTION",
+    "HIGH-FREQ. GAIN",
+    "LOW-FREQ. NOISE",
+    "HIGH-FREQ. NOISE",
+    "SIM. FREQUENCY",
+    "LEVELER (AUTO)"
+};
+
+const int kRowCount = 7;
+
+} // anonymous namespace
+
+AudioPanel::AudioPanel() {
+    m_geometryValid = false;
+}
+
+AudioPanel::~AudioPanel() {
+    /* void */
+}
+
+void AudioPanel::initialize(EngineSimApplication *app) {
+    UiElement::initialize(app);
+}
+
+void AudioPanel::update(float dt) {
+    // Mirror the bounds for the hover hit-test (see StylePanel::update).
+    m_mouseBounds = m_bounds;
+    UiElement::update(dt);
+}
+
+void AudioPanel::setActive(bool active) {
+    setVisible(active);
+    m_checkMouse = active;
+    m_geometryValid = false;
+}
+
+void AudioPanel::layoutGeometry() {
+    if (m_geometryValid) return;
+
+    m_geometryValid = true;
+    m_rows.clear();
+
+    const Bounds inner = m_bounds.inset(18.0f);
+    const Bounds body = inner.verticalSplit(0.06f, 0.92f).inset(6.0f);
+    const float step = 1.0f / (float)kRowCount;
+
+    for (int i = 0; i < kRowCount; ++i) {
+        RowGeometry g;
+        g.row = body.verticalSplit(1.0f - (i + 1) * step, 1.0f - i * step).inset(4.0f);
+        g.minus = g.row.horizontalSplit(0.0f, 0.045f).inset(4.0f);
+        g.bar = g.row.horizontalSplit(0.33f, 0.72f);
+        g.plus = g.row.horizontalSplit(0.955f, 1.0f).inset(4.0f);
+        m_rows.push_back(g);
+    }
+}
+
+void AudioPanel::render() {
+    drawFrame(m_bounds, 1.0f, m_app->getForegroundColor(), m_app->getBackgroundColor());
+
+    const Bounds inner = m_bounds.inset(18.0f);
+
+    const Bounds titleBounds = inner.verticalSplit(0.92f, 1.0f);
+    drawCenteredText("AUDIO", titleBounds, titleBounds.height() * 0.60f);
+
+    const Bounds hintBounds = inner.verticalSplit(0.0f, 0.055f);
+    drawCenteredText(
+        "CLICK [-] / [+] TO ADJUST   -   CLICK OUTSIDE OR PRESS [TAB] TO GO BACK",
+        hintBounds,
+        hintBounds.height() * 0.52f);
+
+    layoutGeometry();
+
+    for (int i = 0; i < (int)m_rows.size() && i < kRowCount; ++i) {
+        const RowGeometry &g = m_rows[i];
+        const bool adjustable = (i < EngineSimApplication::AudioTrimRowCount);
+
+        drawFrame(g.row, 1.0f,
+            mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.25f),
+            m_app->getBackgroundColor());
+
+        const float fh = std::fmin(g.row.height() * 0.42f, 26.0f);
+
+        if (adjustable) {
+            drawFrame(g.minus, 1.0f,
+                m_app->getForegroundColor(), m_app->getBackgroundColor());
+            drawCenteredText("-", g.minus, fh, Bounds::center);
+            drawFrame(g.plus, 1.0f,
+                m_app->getForegroundColor(), m_app->getBackgroundColor());
+            drawCenteredText("+", g.plus, fh, Bounds::center);
+        }
+
+        const Bounds labelBounds = g.row.horizontalSplit(0.05f, 0.32f);
+        drawAlignedText(kRowLabels[i], labelBounds.inset(4.0f), fh, Bounds::lm, Bounds::lm);
+
+        // The bar: an outline with a fill up to the value.
+        const Bounds bar = g.bar.inset(4.0f);
+        drawFrame(bar, 1.0f, m_app->getForegroundColor(), m_app->getBackgroundColor(), false);
+
+        const double normalized = adjustable
+            ? m_app->getAudioTrimNormalized(i)
+            : m_app->getAudioLevelerNormalized();
+        const float f = (float)std::fmin(1.0, std::fmax(0.0, normalized));
+        if (f > 0.001f) {
+            const Bounds fill = bar.inset(3.0f).horizontalSplit(0.0f, f);
+            if (fill.width() > 1.0f) {
+                drawBox(fill, mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.6f));
+            }
+        }
+
+        std::string text;
+        if (adjustable) {
+            text = m_app->getAudioTrimText(i);
+        }
+        else {
+            char buffer[32];
+            snprintf(buffer, sizeof(buffer), "%.0f %%", normalized * 100.0);
+            text = buffer;
+        }
+
+        const Bounds valueBounds = g.row.horizontalSplit(0.73f, 0.95f);
+        drawAlignedText(text, valueBounds.inset(4.0f), fh, Bounds::rm, Bounds::rm);
+    }
+
+    UiElement::render();
+}
+
+void AudioPanel::onMouseClick(const Point &mouseLocal) {
+    layoutGeometry();
+
+    for (int i = 0; i < (int)m_rows.size()
+        && i < EngineSimApplication::AudioTrimRowCount; ++i)
+    {
+        const RowGeometry &g = m_rows[i];
+        if (g.minus.overlaps(mouseLocal)) {
+            m_app->adjustAudioTrim(i, -1);
+            return;
+        }
+        if (g.plus.overlaps(mouseLocal)) {
+            m_app->adjustAudioTrim(i, +1);
+            return;
+        }
+        if (g.bar.overlaps(mouseLocal)) {
+            // Clicking the bar: left half steps down, right half steps up.
+            m_app->adjustAudioTrim(i,
+                (mouseLocal.x < g.bar.getPosition(Bounds::center).x) ? -1 : +1);
+            return;
+        }
+    }
+
+    // Clicked outside the rows: back to the dash.
+    m_app->closeAudioScreen();
+}

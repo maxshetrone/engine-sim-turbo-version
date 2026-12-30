@@ -704,7 +704,11 @@ void PistonEngineSimulator::writeToSynthesizer() {
     const double attenuation = std::min(std::abs(filteredEngineSpeed()), 40.0) / 40.0;
     const double attenuation_3 = attenuation * attenuation * attenuation;
 
-    static double lastValveLift[8] = { 0, 0, 0, 0, 0, 0, 0, 0 };
+    // Scratch for the last exhaust valve lift per cylinder. Sized for any
+    // engine: engines with more than 8 cylinders (V10 / V12 / radial 9 demos)
+    // used to write past the old 8-entry array and crash (v1.8.0 fix).
+    static constexpr int MaxCylinderScratch = 64;
+    static double lastValveLift[MaxCylinderScratch] = {};
 
     const double timestep = getTimestep();
     const int cylinderCount = m_engine->getCylinderCount();
@@ -725,7 +729,9 @@ void PistonEngineSimulator::writeToSynthesizer() {
                 + 0.1 * chamber->m_exhaustRunnerAndPrimary.dynamicPressure(1.0, 0.0)
                 + 0.1 * chamber->m_exhaustRunnerAndPrimary.dynamicPressure(-1.0, 0.0));
 
-        lastValveLift[i] = head->exhaustValveLift(piston->getCylinderIndex());
+        if (i < MaxCylinderScratch) {
+            lastValveLift[i] = head->exhaustValveLift(piston->getCylinderIndex());
+        }
 
         const double delayedExhaustPulse =
             m_delayFilters[i].fast_f(exhaustFlow);
@@ -776,6 +782,10 @@ void PistonEngineSimulator::writeToSynthesizer() {
         channel.bladePassVolume = (float)p.bladePassVolume;
         channel.wastegateVolume = (float)p.wastegateVolume;
         channel.blowOffVolume = (float)p.blowOffVolume;
+        // v1.8.0: the blow-off "psshh" only plays when a blow-off valve is
+        // actually fitted (blow_off_valve > 0); without one the lift-off
+        // gives the compressor surge flutter instead.
+        channel.blowOffAvailable = (p.blowOffValve > 0.0) ? 1.0f : 0.0f;
 
         channel.audioVolume = (float)p.audioVolume;
         channel.spoolVolume = (float)p.spoolVolume;

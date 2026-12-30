@@ -50,12 +50,16 @@ static void writeWav(const char *name, const std::vector<int16_t> &samples) {
     printf("wrote %s\n", name);
 }
 
-int main() {
+int main(int argc, char **argv) {
     setvbuf(stdout, nullptr, _IONBF, 0);
+
+    // Optional argument: a different engine script to load instead of
+    // ../assets/main.mr (used to smoke-test the demo engines).
+    const char *enginePath = (argc > 1) ? argv[1] : "../assets/main.mr";
 
     es_script::Compiler compiler;
     compiler.initialize();
-    const bool compiled = compiler.compile("../assets/main.mr");
+    const bool compiled = compiler.compile(enginePath);
     if (!compiled) { printf("COMPILE FAILED\n"); return 1; }
 
     const es_script::Compiler::Output output = compiler.execute();
@@ -349,10 +353,12 @@ int main() {
     // one second window once the smoothed pitch has settled (the whistle
     // waveform has no extra crossings from its harmonics).
     {
-        auto measurePitch = [](TurboAudioSynthesizer::ChannelParameters cp) {
+        auto measurePitch = [](TurboAudioSynthesizer::ChannelParameters cp,
+                               float pitchScale) {
             TurboAudioSynthesizer synth;
             synth.initialize(44100.0);
             synth.setChannelParameters(0, cp);
+            synth.setPitchScale(pitchScale);
             synth.snapshot();
 
             for (int i = 0; i < 4410; ++i) synth.fast_f(); // let the pitch settle
@@ -399,8 +405,63 @@ int main() {
         printf("pitch check: turbo@spool1=%d Hz turbo@spool0.5=%d Hz "
             "blower@full=%d Hz blade-pass@full=%d Hz "
             "(expect ~1500 / ~944 / ~1500 / ~1600; old 3600 / ~2190 / 3600 / 4000)\n",
-            measurePitch(turbo), measurePitch(half),
-            measurePitch(blower), measurePitch(blade));
+            measurePitch(turbo, 1.0f), measurePitch(half, 1.0f),
+            measurePitch(blower, 1.0f), measurePitch(blade, 1.0f));
+
+        // v1.8.0 live turbo pitch control: the pitch scale multiplies the
+        // whistle and the blade-pass frequencies.
+        printf("pitch scale check: turbo@spool1 x2.0=%d Hz x0.5=%d Hz "
+            "blade-pass x2.0=%d Hz (expect ~3000 / ~750 / ~3200)\n",
+            measurePitch(turbo, 2.0f), measurePitch(turbo, 0.5f),
+            measurePitch(blade, 2.0f));
+    }
+
+    // Blow-off valve gating check (v1.8.0): the blow-off "psshh" only plays
+    // when a blow-off valve is fitted (blowOffAvailable = 1); a turbo without
+    // one surges instead, and a BOV car does not surge.
+    {
+        auto liftOffEnergy = [](float blowOffAvailable, float blowOffVolume,
+                                float surgeVolume) {
+            TurboAudioSynthesizer synth;
+            synth.initialize(44100.0);
+
+            TurboAudioSynthesizer::ChannelParameters cp;
+            cp.active = true;
+            cp.spool = 1.0f;
+            cp.throttleOpenness = 1.0f;
+            cp.blowOffAvailable = blowOffAvailable;
+            cp.blowOffVolume = blowOffVolume;
+            cp.surgeVolume = surgeVolume;
+            cp.whistleVolume = 0.0f;
+            cp.whooshVolume = 0.0f;
+            cp.rushVolume = 0.0f;
+            cp.bearingVolume = 0.0f;
+            cp.bladePassVolume = 0.0f;
+            cp.wastegateVolume = 0.0f;
+            synth.setChannelParameters(0, cp);
+            synth.snapshot();
+
+            for (int i = 0; i < 4410; ++i) synth.fast_f(); // 0.1 s at WOT
+
+            // Snap the throttle shut and measure the next 0.5 s.
+            cp.throttleOpenness = 0.0f;
+            synth.setChannelParameters(0, cp);
+            synth.snapshot();
+
+            double acc = 0.0;
+            for (int i = 0; i < 22050; ++i) {
+                const float v = synth.fast_f();
+                acc += (double)v * v;
+            }
+            return std::sqrt(acc / 22050.0);
+        };
+
+        printf("blow-off gating check, rms after lift-off: "
+            "BOV psshh=%.0f  no-BOV psshh=%.0f  no-BOV surge=%.0f  BOV surge=%.0f\n",
+            liftOffEnergy(1.0f, 0.30f, 0.0f),
+            liftOffEnergy(0.0f, 0.30f, 0.0f),
+            liftOffEnergy(0.0f, 0.0f, 0.45f),
+            liftOffEnergy(1.0f, 0.0f, 0.45f));
     }
 
     // Surge-sample stop check: the flutter sample must stop once the boost
@@ -1024,7 +1085,7 @@ int main() {
             fprintf(wrapper,
                 "import \"engine_sim.mr\"\n"
                 "import \"themes/default.mr\"\n"
-                "import \"engines/turbo-mod-demos/07_twincharged_v6.mr\"\n"
+                "import \"engines/turbo-mod-demos/07_audi_i5_twincharged.mr\"\n"
                 "\n"
                 "use_default_theme()\n"
                 "main()\n");
@@ -1074,7 +1135,7 @@ int main() {
             fprintf(wrapper,
                 "import \"engine_sim.mr\"\n"
                 "import \"themes/default.mr\"\n"
-                "import \"engines/turbo-mod-demos/08_vehicle_dynamics.mr\"\n"
+                "import \"engines/turbo-mod-demos/08_lfa_v10_dynamics.mr\"\n"
                 "\n"
                 "use_default_theme()\n"
                 "main()\n");
@@ -1187,7 +1248,7 @@ int main() {
             fprintf(wrapper,
                 "import \"engine_sim.mr\"\n"
                 "import \"themes/default.mr\"\n"
-                "import \"engines/turbo-mod-demos/12_2jz_nitrous.mr\"\n"
+                "import \"engines/turbo-mod-demos/12_hayabusa_nitrous.mr\"\n"
                 "\n"
                 "use_default_theme()\n"
                 "main()\n");
@@ -1270,7 +1331,7 @@ int main() {
             fprintf(wrapper,
                 "import \"engine_sim.mr\"\n"
                 "import \"themes/default.mr\"\n"
-                "import \"engines/turbo-mod-demos/09_thermal_and_exhaust.mr\"\n"
+                "import \"engines/turbo-mod-demos/09_ferrari_412_thermal.mr\"\n"
                 "\n"
                 "use_default_theme()\n"
                 "main()\n");

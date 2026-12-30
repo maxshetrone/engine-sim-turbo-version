@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.7.2** — the version string lives in
+**Current release: v1.8.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -90,14 +90,30 @@ repository).
   more direct (less reverb) and flows ~1.6x more freely at the outlet.
 - **Keybinds screen** — a KEYBINDS button on the dash (also `[Tab]`) opens a
   full page listing every key and what it does.
+- **Live tuning (new in v1.8.0)** — `[Z]` + wheel scales the turbo /
+  supercharger whine pitch (0.50x–2.00x) and `[X]` + wheel trims the boost
+  target (10%–120%); both are saved. **AUDIO page** (`[Tab]`): volume,
+  convolution (reverb), high-frequency gain, low/high-frequency noise and
+  the simulation frequency as clickable `[-]`/`[+]` rows plus the leveler
+  meter — this replaces the old audio wheel hotkeys. **ENGINE SPEC card**
+  (`[Tab]`): a read-only spec sheet of the loaded engine (cylinders,
+  displacement, bore x stroke, redline, induction, nitrous, gearbox, mass,
+  drivetrain, …).
+- **Test driver tuning (new in v1.8.0)** — `[C]`/`[V]`/`[B]`/`[N]` + wheel:
+  launch rpm, shift rpm, distance (1/4 mile, 1/2 mile, 1 mile) and rolling
+  start (off / 30–120 km/h). The drag strip timer also logs the 1/2 mile, the
+  standing mile and 0–300 km/h (each with a personal best).
+- **Blow-off valve gated on the part (new in v1.8.0)** — the blow-off
+  "psshh" only plays when `blow_off_valve` > 0 on the turbocharger; a turbo
+  without one gives the compressor surge flutter instead.
 - **Settings are remembered** — the game saves its settings to `settings.cfg`
-  next to the exe and restores them on the next start: volume `[Z]`,
-  convolution `[X]`, high-frequency gain `[C]`, low-frequency noise `[V]`,
-  high-frequency noise `[B]`, simulation frequency `[N]`, auto-shift `[P]`,
-  exhaust cutout `[O]`, the consequences toggle `[J]`, traction control,
-  theme and layout (picked on the STYLE screen), and the loaded engine. If the saved engine no
-  longer exists the game shows `SAVED ENGINE NOT FOUND: <path>` and loads no
-  engine (pick another engine with LOAD ENGINE).
+  next to the exe and restores them on the next start: the audio trims
+  (AUDIO page), simulation frequency, auto-shift `[P]`, exhaust cutout `[O]`,
+  the consequences toggle `[J]`, traction control, turbo pitch, boost trim,
+  the test driver tuning, theme and layout (picked on the STYLE screen), and
+  the loaded engine. If the saved engine no longer exists the game shows
+  `SAVED ENGINE NOT FOUND: <path>` and loads no engine (pick another engine
+  with LOAD ENGINE).
 - **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
   rpm live in the app (100 rpm steps, hold `[Shift]` for 500).
 - **Electronic boost control (EBC)** — `boost_controller`, gain, response

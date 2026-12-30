@@ -7,6 +7,66 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v1.8.0 — 2026-12-29 — live tuning, audio page, engine spec card, demo overhaul
+
+### Added
+- **Live turbo pitch `[Z]` + wheel** — scales the turbo / supercharger whine
+  (whistle + blade-pass tone) from 0.50x to 2.00x live (Space = fine 0.01
+  steps); saved as `turbo_pitch=` in `settings.cfg`.
+- **Live boost trim `[X]` + wheel** — scales every turbo's `max_boost` from
+  10% to 120% live (5% steps, Space = 1%); the log shows the new target in
+  bar and the BOOST gauge follows the trimmed boost; saved as `boost_trim=`.
+- **AUDIO mixer page** (screen 6, `[Tab]`) — volume, convolution (reverb),
+  high-frequency gain, low-frequency noise, high-frequency noise and the
+  simulation frequency as clickable `[-]` / `[+]` rows (click either half of
+  a bar to step it), plus the read-only leveler meter. **Replaces the old
+  `[Z]`/`[X]`/`[C]`/`[V]`/`[B]`/`[N]` + wheel hotkeys** — those keys are now
+  free for the new features above.
+- **ENGINE SPEC card** (screen 7, `[Tab]`) — read-only page of the loaded
+  engine: script, cylinders, displacement, bore x stroke, redline, induction
+  (every enabled turbo / blower with its boost target), nitrous, water-meth,
+  overboost limit, gearbox, vehicle mass, drivetrain, traction control,
+  block temperature, simulation frequency and the live turbo pitch / boost
+  trim.
+- **Test driver tuning** — `[C]` + wheel launch rpm, `[V]` + wheel shift rpm,
+  `[B]` + wheel target distance (1/4 mile / 1/2 mile / 1 mile), `[N]` + wheel
+  rolling start (off / 30 / 60 / 90 / 120 km/h); all saved in `settings.cfg`
+  (`driver_launch_rpm`, `driver_shift_rpm`, `driver_distance`,
+  `driver_rolling_kmh`). A rolling start creeps to speed, then floors it and
+  restarts the drag timer; rolling runs are logged but do not count for PBs.
+- **Standing mile, 1/2 mile and 0-300 km/h** — the drag strip timer now also
+  logs 0-300 km/h, the 1/2 mile and the standing mile (ET + trap speed) with
+  their own personal bests (`<engine>_pb.txt`: `zero_to_300`, `half_time`,
+  `half_trap_kmh`, `mile_time`, `mile_trap_kmh`); the accel report lists them.
+- **Demos 15 & 16 (showcase)** — `15_kawasaki_h2r_supercharged.mr` (the
+  factory supercharged sportbike) and `16_odd_fire_v6_turbo.mr` (odd-fire V6,
+  single turbo, no BOV: lift-off flutter).
+- `turbo-check` accepts an optional engine script path (defaults to
+  `../assets/main.mr`) and has new pitch / pitch-scale / blow-off gating
+  checks.
+
+### Changed
+- **Blow-off valve gated on the part** — the blow-off "psshh" now only plays
+  when a blow-off valve is fitted (`blow_off_valve` > 0 on the turbocharger);
+  a turbo without one gives the compressor surge flutter instead, and a BOV
+  car no longer surges. Demos 01-03, 08, 09 and 11-14 got a valve so they
+  still blow off; 10 and 16 flutter.
+- **Demo set rebuilt by hand: 16 demos, 16 different engines.** The old
+  duplicates are gone (five 2JZ demos, five 60° V6 demos): 05 is now a
+  Chevrolet 454 twin-screw, 07 an Audi 2.3 I5 twincharged, 08 a Lexus LFA V10
+  (vehicle dynamics), 09 a Ferrari 412 T2 V12 (thermal & exhaust), 10 a BMW
+  M52B28 sequential twin-turbo + water-meth, 11 an Audi 2.2 I5 compound
+  turbo, 12 a Hayabusa turbo + nitrous, 13 the rally flat-4 AWD launch and 14
+  a Honda B18C5 VTEC FWD wheelspin.
+
+### Fixed
+- **Engines with more than 8 cylinders no longer crash the simulator** — a
+  fixed 8-entry scratch array in the exhaust update was written once per
+  cylinder; the Merlin V12 demo died with an access violation (also hit the
+  LFA V10, 412 T2 V12 and radial 9).
+- **AUDIO page: simulation frequency showed `0 HZ`** — the integer frequency
+  was passed to a `%.0f` format.
+
 ## v1.7.2 — 2026-12-29 — lower turbo / supercharger pitch
 
 ### Changed

@@ -14,7 +14,7 @@ private node wires {
     output wire6: ignition_wire();
 }
 
-private node v6_60_head {
+private node odd_fire_v6_head {
     input intake_camshaft;
     input exhaust_camshaft;
     input chamber_volume: 67 * units.cc;
@@ -71,7 +71,7 @@ private node v6_60_head {
     )
 }
 
-private node v6_60_camshaft {
+private node odd_fire_v6_camshaft {
     input lobe_profile;
     input intake_lobe_profile: lobe_profile;
     input exhaust_lobe_profile: lobe_profile;
@@ -100,64 +100,52 @@ private node v6_60_camshaft {
     label rot180(180 * units.deg)
     label rot360(360 * units.deg)
 
-    // 1 2 3 4 5 6
+    // 1 6 5 4 3 2
     _exhaust_cam_0
         .add_lobe(rot360 - exhaust_lobe_center + 0 * units.deg)
-        .add_lobe(rot360 - exhaust_lobe_center + 240 * units.deg)
         .add_lobe(rot360 - exhaust_lobe_center + 480 * units.deg)
+        .add_lobe(rot360 - exhaust_lobe_center + 240 * units.deg)
     _intake_cam_0
         .add_lobe(rot360 + intake_lobe_center + 0 * units.deg)
-        .add_lobe(rot360 + intake_lobe_center + 240 * units.deg)
         .add_lobe(rot360 + intake_lobe_center + 480 * units.deg)
+        .add_lobe(rot360 + intake_lobe_center + 240 * units.deg)
 
     _exhaust_cam_1
-        .add_lobe(rot360 - exhaust_lobe_center + 120 * units.deg)
-        .add_lobe(rot360 - exhaust_lobe_center + 360 * units.deg)
-        .add_lobe(rot360 - exhaust_lobe_center + 600 * units.deg)
+        .add_lobe(rot360 - exhaust_lobe_center + 630 * units.deg)
+        .add_lobe(rot360 - exhaust_lobe_center + 390 * units.deg)
+        .add_lobe(rot360 - exhaust_lobe_center + 150 * units.deg)
     _intake_cam_1
-        .add_lobe(rot360 + intake_lobe_center + 120 * units.deg)
-        .add_lobe(rot360 + intake_lobe_center + 360 * units.deg)
-        .add_lobe(rot360 + intake_lobe_center + 600 * units.deg)
+        .add_lobe(rot360 + intake_lobe_center + 630 * units.deg)
+        .add_lobe(rot360 + intake_lobe_center + 390 * units.deg)
+        .add_lobe(rot360 + intake_lobe_center + 150 * units.deg)
 }
 
-public node v6_60 {
+public node odd_fire_v6_90 {
     alias output __out: engine;
 
     engine engine(
-        name: "Twincharged 60 deg. V6 - Supercharger + Turbo Demo",
+        name: "Odd-Fire 90 deg. V6 - Turbo Demo",
         starter_torque: 70 * units.lb_ft,
         starter_speed: 500 * units.rpm,
         redline: 5500 * units.rpm,
-        twincharged: twincharged(
-            supercharger: supercharger(
-                enabled: true,
-                type: "twin-screw",
-                max_boost: 0.35 * units.bar,
-                boost_start_rpm: 1000 * units.rpm,
-                boost_full_rpm: 4200 * units.rpm,
-                compressor_efficiency: 0.72,
-                intercooler_efficiency: 0.75,
-                bypass_valve: 1.0,
-                bypass_start_rpm: 3300 * units.rpm,
-                bypass_full_rpm: 4800 * units.rpm
-            ),
-            turbocharger: turbocharger(
-                enabled: true,
-                twin_scroll: true,
-                max_boost: 0.9 * units.bar,
-                spool_start_rpm: 1800 * units.rpm,
-                spool_full_rpm: 5200 * units.rpm,
-                spool_time: 0.7 * units.sec,
-                decay_time: 0.5 * units.sec,
-                compressor_efficiency: 0.74,
-                intercooler_efficiency: 0.72,
-                boost_controller: true,
-                boost_controller_gain: 1.5,
-                boost_controller_response: 0.08 * units.sec,
-                boost_gear_1: 0.55,
-                boost_gear_2: 0.8,
-                boost_gear_3: 0.95
-            )
+        // A single turbo on the odd-fire V6. No blow-off valve on this one:
+        // lifting off the throttle at boost makes the compressor surge/flutter.
+        turbocharger: turbocharger(
+            enabled: true,
+            max_boost: 0.70 * units.bar,
+            spool_start_rpm: 1600 * units.rpm,
+            spool_full_rpm: 4600 * units.rpm,
+            spool_time: 1.0 * units.sec,
+            decay_time: 1.4 * units.sec,
+            compressor_efficiency: 0.74,
+            intercooler_efficiency: 0.70,
+            surge_threshold: 0.18,
+            surge_strength: 1.2
+        ),
+        fuel: fuel(
+            //max_turbulence_effect: 2.5,
+            //burning_efficiency_randomness: 0.5,
+            //max_burning_efficiency: 0.75
         ),
         throttle_gamma: 2.0
     )
@@ -171,7 +159,7 @@ public node v6_60 {
     label compression_height(1.0 * units.inch)
     label crank_mass(50 * units.lb)
     label flywheel_mass(30 * units.lb)
-    label flywheel_radius(7 * units.inch)
+    label flywheel_radius(6 * units.inch)
 
     label crank_moment(
         disk_moment_of_inertia(mass: crank_mass, radius: stroke)
@@ -187,27 +175,21 @@ public node v6_60 {
         throw: stroke / 2,
         flywheel_mass: flywheel_mass,
         mass: crank_mass,
-        friction_torque: 20.0 * units.lb_ft,
+        friction_torque: 5.0 * units.lb_ft,
         moment_of_inertia:
             crank_moment + flywheel_moment + other_moment,
         position_x: 0.0,
         position_y: 0.0,
-        tdc: (90 + 30) * units.deg
+        tdc: 45 * units.deg
     )
 
     rod_journal rj0(angle: 0.0 * units.deg)
-    rod_journal rj1(angle: (0 + 60) * units.deg)
+    rod_journal rj1(angle: 120.0 * units.deg)
     rod_journal rj2(angle: 240.0 * units.deg)
-    rod_journal rj3(angle: (240.0 + 60) * units.deg)
-    rod_journal rj4(angle: 120.0 * units.deg)
-    rod_journal rj5(angle: (120.0 + 60) * units.deg)
     c0
         .add_rod_journal(rj0)
         .add_rod_journal(rj1)
         .add_rod_journal(rj2)
-        .add_rod_journal(rj3)
-        .add_rod_journal(rj4)
-        .add_rod_journal(rj5)
 
     piston_parameters piston_params(
         mass: (414 + 152) * units.g, // 414 - piston mass, 152 - pin weight
@@ -233,25 +215,27 @@ public node v6_60 {
         runner_flow_rate: k_carb(250.0),
         runner_length: 4.0 * units.inch,
         idle_flow_rate: k_carb(0.0),
-        idle_throttle_plate_position: 0.994,
+        idle_throttle_plate_position: 0.995,
+        throttle_gamma: 2.0,
         velocity_decay: 0.5
     )
 
     exhaust_system_parameters es_params(
         outlet_flow_rate: k_carb(1000.0),
         primary_tube_length: 20.0 * units.inch,
-        primary_flow_rate: k_carb(500.0),
-        velocity_decay: 1.0,
-        length: 100.0 * units.inch
+        primary_flow_rate: k_carb(600.0),
+        velocity_decay: 1.0
     )
 
     exhaust_system exhaust0(
         es_params,
+        length: 100 * units.inch,
         audio_volume: 1.0,
         impulse_response: ir_lib.mild_exhaust_0_reverb
     )
     exhaust_system exhaust1(
         es_params,
+        length: 172 * units.inch,
         audio_volume: 1.0,
         impulse_response: ir_lib.mild_exhaust_0_reverb
     )
@@ -263,8 +247,8 @@ public node v6_60 {
 
     label spacing(5.0 * units.inch)
 
-    cylinder_bank b0(bank_params, angle: 30.0 * units.deg)
-    cylinder_bank b1(bank_params, angle: -30.0 * units.deg)
+    cylinder_bank b0(bank_params, angle: -45.0 * units.deg)
+    cylinder_bank b1(bank_params, angle: 45.0 * units.deg)
     b0
         .add_cylinder(
             piston: piston(piston_params, blowby: k_28inH2O(0.1)),
@@ -273,31 +257,30 @@ public node v6_60 {
             intake: intake,
             exhaust_system: exhaust0,
             ignition_wire: wires.wire1,
-            sound_attenuation: 0.9,
+            sound_attenuation: 1.0,
             primary_length: spacing * 2
         )
         .add_cylinder(
-            piston: piston(piston_params, blowby: k_28inH2O(0.2)),
+            piston: piston(piston_params, blowby: k_28inH2O(0.05)),
             connecting_rod: connecting_rod(cr_params),
-            rod_journal: rj2,
+            rod_journal: rj1,
             intake: intake,
             exhaust_system: exhaust0,
             ignition_wire: wires.wire3,
-            sound_attenuation: 0.95,
+            sound_attenuation: 1.0,
             primary_length: spacing * 1
         )
         .add_cylinder(
-            piston: piston(piston_params, blowby: k_28inH2O(0.2)),
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
             connecting_rod: connecting_rod(cr_params),
-            rod_journal: rj4,
+            rod_journal: rj2,
             intake: intake,
             exhaust_system: exhaust0,
             ignition_wire: wires.wire5,
             primary_length: spacing * 0
         )
         .set_cylinder_head(
-            v6_60_head(
-                flip_display: true,
+            odd_fire_v6_head(
                 intake_camshaft: camshaft.intake_cam_0,
                 exhaust_camshaft: camshaft.exhaust_cam_0)
         )
@@ -305,27 +288,27 @@ public node v6_60 {
         .add_cylinder(
             piston: piston(piston_params, blowby: k_28inH2O(0.1)),
             connecting_rod: connecting_rod(cr_params),
-            rod_journal: rj1,
+            rod_journal: rj0,
             intake: intake,
             exhaust_system: exhaust1,
             ignition_wire: wires.wire2,
-            sound_attenuation: 0.95,
+            sound_attenuation: 1.0,
             primary_length: spacing * 2
         )
         .add_cylinder(
-            piston: piston(piston_params, blowby: k_28inH2O(0.2)),
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
             connecting_rod: connecting_rod(cr_params),
-            rod_journal: rj3,
+            rod_journal: rj1,
             intake: intake,
             exhaust_system: exhaust1,
             ignition_wire: wires.wire4,
-            sound_attenuation: 0.9,
+            sound_attenuation: 1.0,
             primary_length: spacing * 1
         )
         .add_cylinder(
-            piston: piston(piston_params, blowby: k_28inH2O(0.2)),
+            piston: piston(piston_params, blowby: k_28inH2O(0.1)),
             connecting_rod: connecting_rod(cr_params),
-            rod_journal: rj5,
+            rod_journal: rj2,
             intake: intake,
             exhaust_system: exhaust1,
             ignition_wire: wires.wire6,
@@ -333,10 +316,10 @@ public node v6_60 {
             primary_length: spacing * 0
         )
         .set_cylinder_head(
-            v6_60_head(
+            odd_fire_v6_head(
                 intake_camshaft: camshaft.intake_cam_1,
                 exhaust_camshaft: camshaft.exhaust_cam_1,
-                flip_display: false)
+                flip_display: true)
         )
 
     engine
@@ -359,7 +342,7 @@ public node v6_60 {
         steps: 100
     )
 
-    v6_60_camshaft camshaft(
+    odd_fire_v6_camshaft camshaft(
         lobe_profile: "N/A",
 
         intake_lobe_profile: intake_lobe,
@@ -383,11 +366,11 @@ public node v6_60 {
         limiter_duration: 0.2)
     ignition_module
             .connect_wire(wires.wire1, 0 * units.deg)
-            .connect_wire(wires.wire2, 120 * units.deg)
-            .connect_wire(wires.wire3, 240 * units.deg)
-            .connect_wire(wires.wire4, 360 * units.deg)
-            .connect_wire(wires.wire5, 480 * units.deg)
-            .connect_wire(wires.wire6, 600 * units.deg)
+            .connect_wire(wires.wire6, 150 * units.deg)
+            .connect_wire(wires.wire5, 240 * units.deg)
+            .connect_wire(wires.wire4, 390 * units.deg)
+            .connect_wire(wires.wire3, 480 * units.deg)
+            .connect_wire(wires.wire2, 630 * units.deg)
 
     engine.add_ignition_module(ignition_module)
 }
@@ -408,11 +391,7 @@ private node random_car {
 private node random_transmission {
     alias output __out:
         transmission(
-            max_clutch_torque: 500 * units.lb_ft,
-            simulate_flex: true,
-            max_clutch_flex: 5 * units.deg,
-            clutch_stiffness: 100 * units.lb_ft / units.deg,
-            clutch_damping: 1.0
+            max_clutch_torque: 300 * units.lb_ft
         )
         .add_gear(3.636)
         .add_gear(2.375)
@@ -423,7 +402,7 @@ private node random_transmission {
 }
 
 public node main {
-    set_engine(v6_60())
+    set_engine(odd_fire_v6_90())
     set_vehicle(random_car())
     set_transmission(random_transmission())
 }

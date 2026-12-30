@@ -224,6 +224,7 @@ class Engine : public Part {
         // the current spray flow (0..1 of full flow).
         double getWaterMethRemaining() const { return m_waterMethRemaining; }
         double getWaterMethFlow() const { return m_waterMethFlow; }
+        bool hasWaterMeth() const { return m_waterMethEnabled; }
 
         virtual Simulator *createSimulator(Vehicle *vehicle, Transmission *transmission);
 

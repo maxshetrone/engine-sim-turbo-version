@@ -204,6 +204,12 @@ class Turbocharger {
         // when off throttle by decaying the spool very slowly.
         void setAntiLag(bool enabled) { m_antiLagActive = enabled; }
 
+        // Live boost trim (v1.8.0, [X] + wheel in the app): scales the
+        // max_boost target (the app clamps it to 10%..120%). 1.0 = the
+        // script's target.
+        void setBoostTrim(double trim) { m_boostTrim = (trim > 0.0) ? trim : 0.0; }
+        double getBoostTrim() const { return m_boostTrim; }
+
         // Spool state, 0.0 = not spooled, 1.0 = full boost
         double getSpool() const { return m_spool; }
 
@@ -277,6 +283,9 @@ class Turbocharger {
         double m_intercoolerSoak;
         bool m_surging;
         bool m_intercoolerSpray = false;
+
+        // v1.8.0 boost trim multiplier (see setBoostTrim).
+        double m_boostTrim = 1.0;
 };
 
 #endif /* ATG_ENGINE_SIM_TURBOCHARGER_H */

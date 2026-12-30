@@ -64,6 +64,9 @@ notes of a version (including fixes and internal changes) see
   (acceleration loads the rear), 1 FWD (acceleration unloads the front, bias
   0.62 by default), 2 AWD (every wheel drives, the whole weight grips — no
   wheelspin); `weight_transfer_bias` 0 = auto — v1.7.0.
+- **Live boost trim `[X]` + wheel** — scales every turbo's `max_boost` from
+  10% to 120% live (saved as `boost_trim=`; the BOOST gauge and the log
+  follow the trimmed target) — v1.8.0.
 
 ## Sounds
 
@@ -74,6 +77,15 @@ notes of a version (including fixes and internal changes) see
 - **Lower turbo / supercharger whine** — the whistle sweeps 250–1500 Hz
   (was 450–3600) and the blade-pass tone sits at ~1.6 kHz max (was
   ~4 kHz) — v1.7.2.
+- **Live turbo pitch `[Z]` + wheel** — scales the whine (whistle + blade-pass
+  tone) 0.50×–2.00× live, saved in `settings.cfg` — v1.8.0.
+- **Blow-off valve gated on the part** — the blow-off "psshh" only plays when
+  `blow_off_valve` > 0; a turbo without one gets the compressor surge flutter
+  instead (and a BOV car does not surge) — v1.8.0.
+- **AUDIO mixer page** (`[Tab]`) — volume, convolution, high-frequency gain,
+  low/high-frequency noise and the simulation frequency as clickable
+  `[-]`/`[+]` rows plus the leveler meter; replaces the old audio wheel
+  hotkeys — v1.8.0.
 
 ## Driving, drag strip & test tools
 
@@ -94,6 +106,13 @@ notes of a version (including fixes and internal changes) see
   1/4 mile — v1.5.0.
 - **Launch control tuning** — `[Page Up]` / `[Page Down]` adjust the 2-step
   rpm live (100 rpm steps, `[Shift]` = 500) — v1.2.0.
+- **Standing mile, 1/2 mile & 0–300 km/h** — the drag strip timer also logs
+  these (ET + trap speed), each with its own personal best in
+  `<engine>_pb.txt` and the accel report — v1.8.0.
+- **Test driver tuning** — `[C]` + wheel launch rpm, `[V]` + wheel shift rpm,
+  `[B]` + wheel distance (1/4 mile, 1/2 mile, 1 mile), `[N]` + wheel rolling
+  start (off / 30–120 km/h); saved in `settings.cfg`. Rolling runs restart
+  the drag timer at the launch and do not count for PBs — v1.8.0.
 
 ## Dyno
 
@@ -152,6 +171,10 @@ notes of a version (including fixes and internal changes) see
 - **DEMOS screen** — demo engine browser: every engine in
   `assets/engines/turbo-mod-demos/` with its script name, click to load
   (DEMOS button on the dash or `[Tab]`) — v1.7.0.
+- **ENGINE SPEC card** — read-only page (`[Tab]`) of the loaded engine:
+  cylinders, displacement, bore x stroke, redline, induction, nitrous,
+  water-meth, gearbox, mass, drivetrain, block temperature, sim frequency and
+  the live tuning values — v1.8.0.
 - **STYLE screen** — see Customization (v1.7.0).
 - **Settings persistence** — `settings.cfg` next to the exe remembers audio
   trims, simulation frequency, toggles, traction control, theme, layout and
@@ -163,10 +186,13 @@ notes of a version (including fixes and internal changes) see
 
 ## Demo engines & docs
 
-- **Demo engines 01–14** (twin-scroll 2JZ, sequential twin-turbo +
-  water-meth + E85, compound two-stage V6, 2JZ nitrous, AWD launch, FWD
-  wheelspin, …) plus showcase engines (Rally Flat-4 Turbo, Kawasaki Ninja
-  H2R) — `assets/engines/turbo-mod-demos/`.
+- **Demo engines 01–16** — 16 demos, **16 different engines** (rebuilt by
+  hand in v1.8.0): EJ25 single-scroll, 2JZ twin-scroll, F136 VGT, LS roots,
+  Chevrolet 454 twin-screw, Merlin centrifugal, Audi I5 twincharged, LFA V10
+  vehicle dynamics, 412 T2 thermal & exhaust, BMW M52 sequential +
+  water-meth, Audi I5 compound, Hayabusa turbo + nitrous, rally flat-4 AWD
+  launch, Honda B18 FWD wheelspin, Kawasaki H2R supercharged and an odd-fire
+  V6 turbo — `assets/engines/turbo-mod-demos/`.
 - **SCRIPT_REFERENCE.md** — every script node / input of this version — v1.2.0.
 - **CHANGELOG.md** — full change notes per version — v1.3.0.
 - **FEATURES.md** — this file (added in v1.7.0).

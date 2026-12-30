@@ -1,26 +1,37 @@
 # Turbo & Supercharger Mod Demos
 
-Demo engines showcasing the custom forced-induction types. Each type gets its
-own engine (no two demos share a base engine), so there is some variety while
-you compare how the types behave (watch the boost gauge and listen to the
-spool-up / whine).
+Demo engines showcasing the custom forced-induction types. Every demo is a
+different engine (16 demos, 16 engines - no two share a base), so there is
+some variety while you compare how the types behave (watch the boost gauge
+and listen to the spool-up / whine).
+
+The whole set was rebuilt by hand for v1.8.0: the old duplicates (five 2JZ
+demos, five 60° V6 demos) were replaced with distinct engines.
 
 | File | Engine | Type | Script input |
 |---|---|---|---|
-| `01_ej25_single_scroll.mr` | Subaru EJ25 flat-4 | Single-scroll turbo (baseline) | — |
-| `02_2jz_twin_scroll.mr` | 2JZ inline-6 | Twin-scroll turbo — earlier onset, 30% faster spool | `twin_scroll: true` |
-| `03_ferrari_f136_vgt.mr` | Ferrari F136 V8 | VGT turbo — earliest onset, fastest spool, stronger part-throttle boost | `variable_geometry: true` |
+| `01_ej25_single_scroll.mr` | Subaru EJ25 flat-4 | Single-scroll turbo (baseline), blow-off valve | — |
+| `02_2jz_twin_scroll.mr` | 2JZ inline-6 | Twin-scroll turbo — earlier onset, 30% faster spool, blow-off valve | `twin_scroll: true` |
+| `03_ferrari_f136_vgt.mr` | Ferrari F136 V8 | VGT turbo — earliest onset, fastest spool, stronger part-throttle boost, blow-off valve | `variable_geometry: true` |
 | `04_gm_ls_roots.mr` | GM LS V8 | Roots supercharger — belt-driven, instant linear boost | `supercharger: supercharger(type: "roots", ...)` |
-| `05_v6_twin_screw.mr` | Generic 60° V6 | Twin-screw supercharger — instant linear boost, better efficiency | `supercharger: supercharger(type: "twin-screw", ...)` |
+| `05_chevy_454_twin_screw.mr` | Chevrolet 454 V8 | Twin-screw supercharger — instant linear boost, better efficiency, on a big-block pickup | `supercharger: supercharger(type: "twin-screw", ...)` |
 | `06_merlin_centrifugal.mr` | Merlin V12 | Centrifugal supercharger — instant boost that grows with rpm² | `supercharger: supercharger(type: "centrifugal", ...)` |
-| `07_twincharged_v6.mr` | Generic 60° V6 | Twincharged — belt blower + turbo in series, blower bypass valve, electronic boost control, flex clutch | `twincharged: twincharged(supercharger: ..., turbocharger: ...)` |
-| `08_vehicle_dynamics.mr` | Generic 60° V6 | Vehicle dynamics — driveline flex, brakes, tire grip inputs (wheelspin since v1.4.0; `traction_control` optional) | `vehicle(simulate_flex: true, stiffness: 40, ...)` |
-| `10_sequential_turbo_water_meth.mr` | 2JZ inline-6 | Sequential twin-turbo (primary + pre-spooled secondary, transition rpm), water-methanol injection, E85 fuel, external wastegate screamer, boost creep, exhaust backpressure, surge tuning | `sequential_turbo: sequential_turbo(...)`, `water_meth: water_meth(...)`, `fuel: e85_fuel()` |
-| `11_compound_turbo_v6.mr` | Generic 60° V6 | Compound turbos — low-pressure + high-pressure turbo in series (pressure ratios multiply), water-air intercooler, external wastegate | `compound_turbo: compound_turbo(...)`, `intercooler_water_air: true` |
-| `09_thermal_and_exhaust.mr` | Generic 60° V6 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
-| `12_2jz_nitrous.mr` | 2JZ I6 | Twin-scroll turbo + **nitrous** (`nitrous(...)`) — `[N6]` arm, hold `[N7]` spray; try it with `[N8]` test driver | nitrous |
-| `13_2jz_awd_launch.mr` | 2JZ I6 | **AWD launch** (new in v1.7.0) — `drivetrain_layout: 2`: every wheel is driven, the whole weight grips (load factor 1), no wheelspin; try `[N8]` for a launch + braking run with the personal-best ghost | `vehicle(drivetrain_layout: 2, ...)` |
-| `14_2jz_fwd_wheelspin.mr` | 2JZ I6 | **FWD wheelspin** (new in v1.7.0) — `drivetrain_layout: 1`: the front axle drives and acceleration unloads it (bias 0.62 auto) — spins the tires on a hard launch; dial in `traction_control` with `[Left]` / `[Right]` | `vehicle(drivetrain_layout: 1, ...)` |
+| `07_audi_i5_twincharged.mr` | Audi 2.3 inline-5 | Twincharged — belt blower + turbo in series, blower bypass valve, electronic boost control, flex clutch | `twincharged: twincharged(supercharger: ..., turbocharger: ...)` |
+| `08_lfa_v10_dynamics.mr` | Lexus LFA V10 | Vehicle dynamics — driveline flex, brakes, tire grip inputs (turbo 0.45 bar; wheelspin; `traction_control` optional) | `vehicle(simulate_flex: true, stiffness: 40, ...)` |
+| `09_ferrari_412_thermal.mr` | Ferrari 412 T2 V12 | Thermal & exhaust — hot block / wall heat transfer, convolution mix, exhaust backflow mixing (turbo 0.35 bar) | `engine(block_temperature: celcius(110), heat_transfer_coefficient: 220, convolution: 0.5, ...)` |
+| `10_bmw_m52_sequential.mr` | BMW M52B28 inline-6 | Sequential twin-turbo (primary + pre-spooled secondary, transition rpm), water-methanol injection, E85 fuel, external wastegate screamer, boost creep, exhaust backpressure, surge tuning | `sequential_turbo: sequential_turbo(...)`, `water_meth: water_meth(...)`, `fuel: e85_fuel()` |
+| `11_audi_i5_compound.mr` | Audi 2.2 inline-5 | Compound turbos — low-pressure + high-pressure turbo in series (pressure ratios multiply), water-air intercooler, external wastegate, blow-off valve | `compound_turbo: compound_turbo(...)`, `intercooler_water_air: true` |
+| `12_hayabusa_nitrous.mr` | Suzuki Hayabusa I4 | Turbo (0.45 bar) + **nitrous** (`nitrous(...)`) — `[N6]` arm, hold `[N7]` spray; try it with `[N8]` test driver | nitrous |
+| `13_rally_flat4_awd_launch.mr` | Rally Flat-4 Turbo (Impreza WRC99) | **AWD launch** — `drivetrain_layout: 2`: every wheel is driven, the whole weight grips (load factor 1), no wheelspin; VGT turbo 2.07 bar; try `[N8]` for a launch + braking run with the personal-best ghost | `vehicle(drivetrain_layout: 2, ...)` |
+| `14_honda_b18_fwd_wheelspin.mr` | Honda B18C5 VTEC I4 | **FWD wheelspin** — `drivetrain_layout: 1`: the front axle drives and acceleration unloads it (bias 0.62 auto) — spins the tires on a hard launch; turbo 0.60 bar; dial in `traction_control` with `[Left]` / `[Right]` | `vehicle(drivetrain_layout: 1, ...)` |
+| `15_kawasaki_h2r_supercharged.mr` | Kawasaki Ninja H2R I4 | Showcase: the factory supercharged sportbike (0.55 bar) | `supercharger: supercharger(...)` |
+| `16_odd_fire_v6_turbo.mr` | Odd-fire 90° V6 | Showcase: odd-fire V6 with a single turbo (0.70 bar) — **no blow-off valve**: lifting off at boost makes the compressor surge/flutter | `turbocharger: turbocharger(...)` |
+
+**Blow-off valve gating (v1.8.0):** the blow-off "psshh" only plays when a
+blow-off valve is fitted (`blow_off_valve > 0` on the turbocharger). A turbo
+without one surges instead ("stutututu"), and a BOV car does not surge.
+Demos 01-03, 08, 09, 11-14 carry a valve; 10 and 16 flutter (and the
+supercharger demos have no blow-off at all).
 
 Superchargers are belt-driven: no spool lag (boost follows rpm instantly).
 Roots / twin-screw build boost roughly linearly with rpm, the centrifugal
@@ -65,8 +76,9 @@ engine builds the supercharger as stage 0 and the turbocharger as stage 1.
 `bypass_full_rpm` on `supercharger(...)`): opens between the two rpm points
 (up to `bypass_valve`, 0 = no valve). An open bypass routes the air around
 the rotor pack - boost, belt drag and the blower whine all fade out - which is
-what lets the turbo take over the top end of a twincharged engine. The demo
-opens it between 3300 and 4800 rpm on a roots/ screw blower.
+what lets the turbo take over the top end of a twincharged engine. The 07
+demo (Audi I5 twincharged) opens it between 3000 and 4400 rpm on a
+twin-screw blower.
 
 **Electronic boost control** (`boost_controller: true`,
 `boost_controller_gain`, `boost_gear_1` ... `boost_gear_6` on
@@ -118,7 +130,7 @@ loses less heat and makes more power; a higher coefficient loses more.
 
 - `convolution` (`engine(...)`, default 1.0, 0-4): scale of the exhaust
   impulse-response convolution - 1.0 is the stock mix, lower is drier/more
-  direct, higher is more reverberant. The `[X]` key in the app trims it live.
+  direct, higher is more reverberant. The AUDIO page (`[Tab]`) trims it live.
 - `backflow_atmospheric_mixing` (`exhaust_system_parameters(...)` /
   `exhaust_system(...)`, 0-1, default 0): when the exhaust pressure drops
   below atmospheric and gas is drawn back in through the tailpipe, this sets
@@ -130,13 +142,17 @@ loses less heat and makes more power; a higher coefficient loses more.
 - **Nitrous** — `nitrous(...)` on `engine(...)`: `bottle_mass` (4.5 kg),
   `flow_rate` (0.045 kg/s ≈ a 100 shot) and `cooling` (30 K). `[N6]` arms
   the bottle, hold `[N7]` to spray: the wet N2O shot adds an oxygen-rich
-  charge (+~100 hp on the 2JZ demo) and cools the intake; the bottle drains
-  and the dash shows a NITROUS gauge. Demo 12 (`12_2jz_nitrous.mr`).
+  charge (a ~+44 Nm shot on the Hayabusa demo) and cools the intake; the
+  bottle drains and the dash shows a NITROUS gauge. Demo 12
+  (`12_hayabusa_nitrous.mr`, 1.8 kg bottle).
 - **Drag strip timer** — from a standstill the dash times 0-60 mph,
   0-100 km/h and the 1/4 mile (ET + trap speed); the run is written to
   `<engine>_accel.txt` next to the engine script.
 - **Test driver `[N8]`** — automatic acceleration run: stage in 1st at 55%
-  redline, dump the clutch, auto-shift, brake after the 1/4 mile.
+  redline, dump the clutch, auto-shift, brake after the 1/4 mile. Since
+  v1.8.0 it is tunable: `[C]` + wheel launch rpm, `[V]` + wheel shift rpm,
+  `[B]` + wheel distance (1/4 mile, 1/2 mile, 1 mile) and `[N]` + wheel
+  rolling start (off / 30 / 60 / 90 / 120 km/h).
 - **Dyno ghost `[N9]`** — the previous pull stays behind the torque/power
   dyno graph for comparison.
 - **Weight transfer** — `weight_transfer_bias` (driven-axle weight share)
@@ -204,8 +220,9 @@ loses less heat and makes more power; a higher coefficient loses more.
 - Launch control: `[Page Up]` / `[Page Down]` adjust the 2-step rpm live
   (100 rpm steps, `[Shift]` = 500).
 
-The 10 demo shows all of these on the 2JZ inline-6. The 08 demo shows the
-vehicle pack and the 09 demo the thermal/audio inputs.
+The 10 demo shows all of these on the BMW M52 inline-6. The 08 demo (Lexus
+LFA V10) shows the vehicle pack and the 09 demo (Ferrari 412 T2 V12) the
+thermal/audio inputs.
 
 Load one with the LOAD ENGINE button, or point `main.mr` at it.
 

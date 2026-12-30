@@ -10,7 +10,7 @@ is loaded through `assets/main.mr`:
 ```
 import "engine_sim.mr"
 import "themes/default.mr"
-import "engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr"
+import "engines/turbo-mod-demos/10_bmw_m52_sequential.mr"
 
 use_default_theme()
 main()
@@ -229,7 +229,7 @@ Audio:
 | `bearing_volume` | `0.08` | bearing hiss |
 | `blade_pass_volume` | `0.12` | blade-pass tone |
 | `wastegate_volume` | `0.15` | wastegate bleed (×6 louder with `external_wastegate`) |
-| `blow_off_volume` | `0.30` | blow-off "psshh" |
+| `blow_off_volume` | `0.30` | blow-off "psshh" (only plays when `blow_off_valve` > 0) |
 | `audio_volume`, `spool_volume`, `flutter_volume` | `1.0` | master / spool layers / flutter layer |
 | `whistle_min_frequency`, `whistle_max_frequency` | `250`, `1500` Hz | whistle pitch range |
 | `whistle_pitch_scale` | `1.0` | overall whistle pitch |
@@ -296,7 +296,7 @@ back as the secondary takes over, so the boost curve is: early boost → plateau
 
 Total boost = primary boost + secondary boost × gate. Extra keywords like
 `backpressure`, `creep`, `external_wastegate`, `surge_*` go on the stage
-turbochargers. See `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+turbochargers. See `assets/engines/turbo-mod-demos/10_bmw_m52_sequential.mr`.
 
 ```
 sequential_turbo: sequential_turbo(
@@ -324,7 +324,7 @@ stage feeding a 0.50 bar stage makes ~1.1 bar at the manifold, not 0.95.
 | `high_pressure` | `turbocharger(enabled: false)` | the second stage (feeds the engine) |
 
 Each stage is a normal `turbocharger(...)` (its own boost curve, wastegate,
-intercooler, audio, …). See `assets/engines/turbo-mod-demos/11_compound_turbo_v6.mr`.
+intercooler, audio, …). See `assets/engines/turbo-mod-demos/11_audi_i5_compound.mr`.
 
 ```
 compound_turbo: compound_turbo(
@@ -775,7 +775,34 @@ engine engine(
 )
 ```
 
-The whole file is `assets/engines/turbo-mod-demos/10_sequential_turbo_water_meth.mr`.
+The whole file is `assets/engines/turbo-mod-demos/10_bmw_m52_sequential.mr`.
+
+## What's new in v1.8.0 — live tuning, audio page, engine spec, new demos
+
+- **Live turbo pitch** — `[Z]` + wheel scales the turbo / supercharger whine
+  (whistle + blade-pass tone) 0.50x–2.00x live (Space = 0.01 steps); saved as
+  `turbo_pitch=`.
+- **Live boost trim** — `[X]` + wheel scales every turbo's `max_boost`
+  10%–120% (Space = 1% steps); saved as `boost_trim=`.
+- **AUDIO page** (`[Tab]`) — volume, convolution, high-frequency gain,
+  low/high-frequency noise and the simulation frequency as clickable rows
+  (plus the leveler meter). **The old `[Z]`/`[X]`/`[C]`/`[V]`/`[B]`/`[N]` +
+  wheel hotkeys are gone** — those keys are the new live-tuning controls.
+- **ENGINE SPEC card** (`[Tab]`) — read-only spec sheet of the loaded engine.
+- **Test driver tuning** — `[C]`/`[V]`/`[B]`/`[N]` + wheel: launch rpm, shift
+  rpm, distance (1/4, 1/2 or 1 mile) and rolling start (off / 30–120 km/h);
+  saved in `settings.cfg`.
+- **Drag strip timer** also logs 0–300 km/h, the 1/2 mile and the standing
+  mile (PBs: `zero_to_300`, `half_time`, `half_trap_kmh`, `mile_time`,
+  `mile_trap_kmh`).
+- **Blow-off valve gating** — `blow_off_volume` / `blow_off_sound` only play
+  when `blow_off_valve` > 0 on the turbocharger; without a valve the lift-off
+  gives the surge flutter instead (and a BOV car does not surge).
+- **Demos rebuilt**: 16 demos on 16 different engines (05 Chevy 454
+  twin-screw, 07 Audi I5 twincharged, 08 LFA V10 dynamics, 09 412 T2 thermal,
+  10 BMW M52 sequential, 11 Audi I5 compound, 12 Hayabusa nitrous, 13 rally
+  flat-4 AWD, 14 Honda B18 FWD, 15 H2R supercharged, 16 odd-fire V6 turbo).
+- Fixed: engines with more than 8 cylinders crashed (Merlin V12 demo).
 
 ## What's new in v1.7.2 — lower turbo / supercharger pitch
 

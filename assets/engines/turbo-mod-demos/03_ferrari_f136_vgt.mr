@@ -164,6 +164,7 @@ public node f136_v8 {
             decay_time: 1.00 * units.sec,
             compressor_efficiency: 0.78,
             intercooler_efficiency: 0.80,
+            blow_off_valve: 0.35,
             surge_sound: "turbo/waste-gate/waste-gate-v1.wav",
             blow_off_sound: "turbo/dump-valve/dump-valve-v3.wav",
             visual_scale: 1.15,

@@ -82,6 +82,10 @@ class Synthesizer {
         void setTurboAudioSample(
             int channel, int slot, const int16_t *data, int sampleCount);
 
+        // v1.8.0: live turbo pitch control - global pitch multiplier for the
+        // turbo / blower whine (whistle + blade-pass tone). 1.0 = as scripted.
+        void setTurboPitch(float scale);
+
         void setPopsParameters(const ExhaustPops::Parameters &params);
         void setPopsSample(const int16_t *data, int sampleCount);
         void clearPopsSamplePool();

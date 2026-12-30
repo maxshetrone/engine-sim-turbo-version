@@ -154,6 +154,7 @@ public node t2jz {
             decay_time: 1.60 * units.sec,
             compressor_efficiency: 0.74,
             intercooler_efficiency: 0.70,
+            blow_off_valve: 0.35,
             surge_sound: "turbo/waste-gate/waste-gate-v1.wav",
             blow_off_sound: "turbo/dump-valve/dump-valve-v3.wav",
             position_x: 5.3 * units.inch,

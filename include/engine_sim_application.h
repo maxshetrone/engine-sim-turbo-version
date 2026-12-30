@@ -30,6 +30,8 @@
 #include "import_layout_button.h"
 #include "style_button.h"
 #include "style_panel.h"
+#include "audio_panel.h"
+#include "spec_panel.h"
 #include "image_renderer.h"
 
 #include "delta.h"
@@ -157,6 +159,26 @@ class EngineSimApplication {
         // STYLE (4) and DEMOS (5) screens (v1.7.0).
         void closeStyleScreen() { m_screen = 0; }
         void closeDemoScreen() { m_screen = 0; }
+
+        // --- v1.8.0: AUDIO mixer page (screen 6), ENGINE SPEC card (7) ------
+        void openAudioScreen() { m_screen = 6; }
+        void closeAudioScreen() { m_screen = 0; }
+        void openSpecScreen() { m_screen = 7; }
+        void closeSpecScreen() { m_screen = 0; }
+        // Audio mixer page rows 0..5: volume, convolution, high-frequency
+        // gain, low-frequency noise, high-frequency noise, simulation
+        // frequency. Row 6 (the leveler) is a read-only meter.
+        static constexpr int AudioTrimRowCount = 6;
+        void adjustAudioTrim(int row, int direction);
+        double getAudioTrimNormalized(int row) const;
+        std::string getAudioTrimText(int row) const;
+        double getAudioLevelerNormalized() const;
+        // Engine spec card: read-only label / value rows of the loaded engine.
+        struct SpecRow {
+            std::string label;
+            std::string value;
+        };
+        void getEngineSpec(std::vector<SpecRow> *rows) const;
         const std::string &getLoadedEngineScript() const { return m_loadedEngineScript; }
         void updateDiscordStatus();
         void drawGenerated(
@@ -362,6 +384,32 @@ class EngineSimApplication {
         // Intercooler sprayer ([I] toggle).
         bool m_intercoolerSpray = false;
 
+        // --- v1.8.0: live tuning (the old audio-mixer hotkeys freed up) -----
+        // [Z] + wheel: turbo / blower whine pitch multiplier (0.50 .. 2.00),
+        // saved as `turbo_pitch=`.
+        double m_turboPitch = 1.0;
+        double m_savedTurboPitch = -1.0;
+        // [X] + wheel: live boost trim, scales max_boost (10% .. 120%),
+        // saved as `boost_trim=`.
+        double m_boostTrim = 1.0;
+        double m_savedBoostTrim = -1.0;
+        void applyTurboPitch();
+        void applyBoostTrim();
+
+        // Test-driver tuning ([C] launch rpm, [V] shift rpm, [B] distance,
+        // [N] rolling start speed), saved in settings.cfg.
+        double m_driverLaunchRpm = 0.0;    // 0 = auto (55% of the redline)
+        double m_driverShiftRpm = 0.0;     // 0 = auto (transmission / 96%)
+        int m_driverDistance = 0;          // 0 = 1/4 mile, 1 = 1/2, 2 = 1 mile
+        double m_driverRollingKmh = 0.0;   // 0 = standing start
+        double m_savedDriverLaunchRpm = -1.0;
+        double m_savedDriverShiftRpm = -1.0;
+        int m_savedDriverDistance = -1;
+        double m_savedDriverRollingKmh = -1.0;
+        double m_testDriverStartDistance = 0.0;
+        double getDriverDistanceMeters() const;
+        void restartDragRun(bool rolling);
+
         // Theme ([F4]) and layout ([F5]) selection.
         // Themes are compiled from the .mr files in assets/themes (scanned on
         // demand, so custom theme .mr files just need to be dropped in the
@@ -426,6 +474,8 @@ class EngineSimApplication {
         int m_requestedDemo = -1;
         StylePanel *m_stylePanel;
         DemoPanel *m_demoPanel;
+        AudioPanel *m_audioPanel;
+        SpecPanel *m_specPanel;
         void destroyLayoutThumbnails();
 
     public:
@@ -446,15 +496,24 @@ class EngineSimApplication {
         bool m_nitrousEmptyWarned = false;
 
         // Drag strip timer: starts when the car pulls away from rest and
-        // records 0-60 mph, 0-100 km/h and the 1/4 mile (ET + trap speed).
+        // records 0-60 mph, 0-100 km/h, 0-300 km/h, the 1/4 mile, the 1/2
+        // mile and the standing mile (ET + trap speed).
         bool m_dragRunActive = false;
         bool m_dragQuarterDone = false;
+        bool m_dragHalfDone = false;
+        bool m_dragMileDone = false;
+        bool m_dragRunRolling = false;   // v1.8.0: started rolling (no PBs)
         double m_dragRunTime = 0.0;
         double m_dragStartDistance = 0.0;
         double m_dragTime60 = -1.0;
         double m_dragTime100 = -1.0;
+        double m_dragTime300 = -1.0;
         double m_dragTimeQuarter = -1.0;
+        double m_dragTimeHalf = -1.0;
+        double m_dragTimeMile = -1.0;
         double m_dragTrapSpeed = 0.0;
+        double m_dragTrapHalf = 0.0;
+        double m_dragTrapMile = 0.0;
         void updateDragTimer(double dt);
         void writeAccelReport();
 
@@ -479,6 +538,11 @@ class EngineSimApplication {
         // Stored next to the engine script as <engine>_pb.txt.
         double m_pbQuarterTime = -1.0;   // best 1/4 mile ET (s)
         double m_pbQuarterTrap = -1.0;   // trap speed with that run (km/h)
+        double m_pbHalfTime = -1.0;      // best 1/2 mile ET (s), v1.8.0
+        double m_pbHalfTrap = -1.0;
+        double m_pbMileTime = -1.0;      // best standing mile ET (s), v1.8.0
+        double m_pbMileTrap = -1.0;
+        double m_pbZero300 = -1.0;       // best 0-300 km/h (s), v1.8.0
         double m_pbZeroSixty = -1.0;     // best 0-60 mph (s)
         double m_pbBraking = -1.0;       // shortest 60-0 mph distance (m)
 
