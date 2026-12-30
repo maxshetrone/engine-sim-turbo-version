@@ -74,6 +74,7 @@ class EditorPanel : public UiElement {
         // The in-depth guide: a scrollable .md file shown next to the code.
         void loadGuide();
         void wrapGuide();
+        void guideStepSection(int direction);   // [<] [>] jump to the previous / next section
 
         // Selection (anchor + cursor), editing helpers and Tab completion.
         bool hasSelection() const {
@@ -127,6 +128,15 @@ class EditorPanel : public UiElement {
         float m_guideWrapWidth;
         int m_guideScroll;
         bool m_guideLoaded;
+
+        // v2.1.1: guide sections ([<] [>] navigation) and drag scrolling.
+        Bounds m_guidePrevButton;
+        Bounds m_guideNextButton;
+        std::vector<int> m_guideSectionLines;
+        std::vector<std::string> m_guideSectionNames;
+        bool m_guideDragging = false;
+        float m_guideDragStartY = 0.0f;
+        int m_guideDragStartScroll = 0;
 };
 
 #endif /* ATG_ENGINE_SIM_EDITOR_PANEL_H */

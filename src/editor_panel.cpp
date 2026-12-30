@@ -242,6 +242,8 @@ void EditorPanel::loadGuide() {
 void EditorPanel::wrapGuide() {
     m_guideLines.clear();
     m_guideStyles.clear();
+    m_guideSectionLines.clear();
+    m_guideSectionNames.clear();
     if (m_guideWrapWidth <= 0.0f) return;
 
     // Measured with the current text font (Roboto while the editor is open).
@@ -264,6 +266,8 @@ void EditorPanel::wrapGuide() {
             continue;
         }
 
+        const int firstLine = (int)m_guideLines.size();
+        const std::string heading = text;
         const float fontH = (style == 1) ? 12.5f : 11.0f;
         std::string line, word;
         auto flushLine = [&]() {
@@ -292,7 +296,25 @@ void EditorPanel::wrapGuide() {
         }
         pushWord();
         flushLine();
+
+        // v2.1.1: every '# ' heading starts a section the [<] [>] buttons jump to.
+        if (style == 1 && (int)m_guideLines.size() > firstLine) {
+            m_guideSectionLines.push_back(firstLine);
+            m_guideSectionNames.push_back(heading);
+        }
     }
+}
+
+void EditorPanel::guideStepSection(int direction) {
+    if (m_guideSectionLines.empty()) return;
+    int cur = 0;
+    for (int i = 0; i < (int)m_guideSectionLines.size(); ++i) {
+        if (m_guideSectionLines[i] <= m_guideScroll) cur = i;
+    }
+    cur += direction;
+    if (cur < 0) cur = 0;
+    if (cur >= (int)m_guideSectionLines.size()) cur = (int)m_guideSectionLines.size() - 1;
+    m_guideScroll = m_guideSectionLines[cur];
 }
 
 EditorPanel::~EditorPanel() {
@@ -899,7 +921,29 @@ void EditorPanel::render() {
 
         const Bounds g = m_guideBounds.inset(10.0f);
         const Bounds title = g.verticalSplit(0.94f, 1.0f);
-        drawCenteredText("GUIDE  (WHEEL: SCROLL)", title, title.height() * 0.50f, Bounds::center);
+
+        // v2.1.1: [<] SECTION NAME [>] - jump between the guide's sections.
+        m_guidePrevButton = title.horizontalSplit(0.0f, 0.13f).inset(2.0f);
+        m_guideNextButton = title.horizontalSplit(0.87f, 1.0f).inset(2.0f);
+        drawFrame(m_guidePrevButton, 1.0f, m_app->getForegroundColor(), m_app->getBackgroundColor());
+        drawCenteredText("<", m_guidePrevButton, m_guidePrevButton.height() * 0.60f, Bounds::center);
+        drawFrame(m_guideNextButton, 1.0f, m_app->getForegroundColor(), m_app->getBackgroundColor());
+        drawCenteredText(">", m_guideNextButton, m_guideNextButton.height() * 0.60f, Bounds::center);
+        {
+            int curSection = 0;
+            for (int i = 0; i < (int)m_guideSectionLines.size(); ++i) {
+                if (m_guideSectionLines[i] <= m_guideScroll) curSection = i;
+            }
+            if (curSection < (int)m_guideSectionNames.size()) {
+                const std::string &name = m_guideSectionNames[curSection];
+                const Bounds nameBounds = title.horizontalSplit(0.15f, 0.85f).inset(2.0f);
+                float h = nameBounds.height() * 0.55f;
+                const float byWidth = nameBounds.width()
+                    / (std::fmax(1.0f, (float)name.size()) * 0.68f);
+                if (byWidth < h) h = byWidth;
+                drawCenteredText(name, nameBounds, std::fmax(8.0f, h), Bounds::center);
+            }
+        }
 
         const Bounds body = g.verticalSplit(0.0f, 0.92f);
         const float wrapWidth = body.width() - 4.0f;
@@ -961,9 +1005,15 @@ void EditorPanel::onMouseDown(const Point &mouseLocal) {
     layout();
     m_suppressClick = false;
 
-    // Buttons and the guide panel are handled by onMouseClick.
+    // Top-bar buttons are handled by onMouseClick.
     if (inButtonArea(mouseLocal)) return;
-    if (m_app->isCareerGuideOn() && m_guideBounds.overlaps(mouseLocal)) return;
+    if (m_app->isCareerGuideOn() && m_guideBounds.overlaps(mouseLocal)) {
+        // v2.1.1: press and drag inside the guide to scroll it fast.
+        m_guideDragging = true;
+        m_guideDragStartY = mouseLocal.y;
+        m_guideDragStartScroll = m_guideScroll;
+        return;
+    }
 
     if (m_codeBounds.overlaps(mouseLocal)) {
         // Press in the code area: place the cursor, start a selection. With
@@ -982,6 +1032,15 @@ void EditorPanel::onMouseDown(const Point &mouseLocal) {
 }
 
 void EditorPanel::onDrag(const Point &p0, const Point &mouse0, const Point &mouse) {
+    // v2.1.1: drag inside the guide to scroll it - the content follows the
+    // pointer, fast (one line per 4 px).
+    if (m_guideDragging) {
+        const float dy = worldToLocal(mouse).y - m_guideDragStartY;
+        m_guideScroll = m_guideDragStartScroll - (int)(dy / 4.0f);
+        if (m_guideScroll < 0) m_guideScroll = 0;
+        return;
+    }
+
     if (!m_dragSelecting) return;
 
     // 'mouse' is in world coordinates: convert to this panel's local space.
@@ -998,6 +1057,7 @@ void EditorPanel::onMouseUp(const Point &mouseLocal) {
     if (m_dragSelecting) m_suppressClick = true;
     m_dragSelecting = false;
     m_dragMoved = false;
+    m_guideDragging = false;
 }
 
 void EditorPanel::onMouseClick(const Point &mouseLocal) {
@@ -1025,7 +1085,11 @@ void EditorPanel::onMouseClick(const Point &mouseLocal) {
         return;
     }
 
-    // The guide panel is a read-only document view (v2.1.0).
+    // Guide panel: the [<] [>] buttons jump between the guide's sections.
+    if (m_app->isCareerGuideOn() && m_guideBounds.overlaps(mouseLocal)) {
+        if (m_guidePrevButton.overlaps(mouseLocal)) guideStepSection(-1);
+        else if (m_guideNextButton.overlaps(mouseLocal)) guideStepSection(1);
+    }
 }
 
 void EditorPanel::onMouseScroll(int mouseScroll) {

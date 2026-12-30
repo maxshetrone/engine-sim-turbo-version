@@ -777,6 +777,17 @@ engine engine(
 
 The whole file is `assets/engines/turbo-mod-demos/10_bmw_m52_sequential.mr`.
 
+## What's new in v2.1.1 — Piranha tutorial, guide sections, drag scroll
+
+- `assets/script_editor_guide.md` is now a full coding tutorial (13 `#`
+  sections): Piranha basics (nodes / inputs / outputs / alias / label /
+  functions / units), the stock script walkthrough, how to add a turbo step
+  by step, forced induction copy-paste blocks, value reference, common
+  compile errors, editor controls.
+- Guide header: `[<] SECTION NAME [>]` — arrows jump between the `#`
+  sections, the name shows the current one.
+- Drag inside the guide to scroll it fast (one line per 4 px).
+
 ## What's new in v2.1.0 — ENGINE BUILDER, script editor on the main menu
 
 - CAREER MODE tuning is now the value-based **ENGINE BUILDER** (TUNE ENGINE in

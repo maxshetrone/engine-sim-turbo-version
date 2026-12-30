@@ -200,6 +200,11 @@ notes of a version (including fixes and internal changes) see
 - **Autocomplete preview** — the rest of the best Tab match is shown dimmed
   after the thin caret; status shows `TAB: name (1/3)` while cycling — v2.1.0.
 - **MAIN MENU button** on the engine-viewer screens (1 & 2) — v2.1.0.
+- **Piranha coding tutorial** — the sandbox guide is now a 13-section course:
+  language basics, script anatomy, adding a turbo step by step, forced
+  induction copy-paste blocks, value reference, common errors — v2.1.1.
+- **Guide sections + drag scroll** — `[<] SECTION [>]` in the guide header
+  jumps between sections; drag inside the guide scrolls it ~4x fast — v2.1.1.
 
 ## Career mode & script editor (v2.0.0)
 

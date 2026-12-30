@@ -7,6 +7,23 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v2.1.1 — 2026-12-30 — coding tutorial, guide sections, drag scroll
+
+### Added
+- **A real Piranha coding tutorial** in the script editor's guide
+  (`assets/script_editor_guide.md`, now 13 sections): the language basics
+  (nodes, inputs, outputs, alias, label, functions, units, evaluation),
+  a walkthrough of the stock Honda script, **how to add a turbo step by
+  step**, copy-paste blocks for supercharger / twincharged / sequential /
+  compound / nitrous / water-meth, the full value reference (what it is,
+  higher / lower), common compile errors and how to fix them, and the editor
+  controls.
+- **Guide sections** — the guide header is now `[<] SECTION NAME [>]`: the
+  arrows jump to the previous / next `#` section and the name in the middle
+  always shows where you are.
+- **Drag to scroll the guide** — click and drag inside the guide: the
+  content follows the pointer, fast (one line per 4 px, about 4x the wheel).
+
 ## v2.1.0 — 2026-12-30 — ENGINE BUILDER, script editor on the main menu, scrollable guide
 
 ### Added
