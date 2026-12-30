@@ -3,14 +3,133 @@
 #include "../include/engine_sim_application.h"
 #include "../include/ui_utilities.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 
 namespace {
 
 const float kFontHeight = 16.0f;
 const float kLineHeight = 20.0f;
 const float kGutterWidth = 44.0f;
+
+// The console font (Silkscreen) has narrow glyphs inside a wide advance; the
+// code area draws with RenderMonospaceText at this squeezed advance so the
+// letters sit closer together (cursor / click math uses the same width).
+const float kSqueeze = 0.80f;
+
+// --- Clipboard (Win32) -------------------------------------------------------
+void ClipboardSet(const std::string &text) {
+    if (!OpenClipboard(nullptr)) return;
+    EmptyClipboard();
+    const HGLOBAL handle = GlobalAlloc(GMEM_MOVEABLE, text.size() + 1);
+    if (handle != nullptr) {
+        void *dst = GlobalLock(handle);
+        if (dst != nullptr) {
+            memcpy(dst, text.c_str(), text.size() + 1);
+            GlobalUnlock(handle);
+            SetClipboardData(CF_TEXT, handle);
+        }
+    }
+    CloseClipboard();
+}
+
+std::string ClipboardGet() {
+    std::string out;
+    if (!OpenClipboard(nullptr)) return out;
+    const HANDLE handle = GetClipboardData(CF_TEXT);
+    if (handle != nullptr) {
+        const char *p = (const char *)GlobalLock(handle);
+        if (p != nullptr) {
+            out = p;
+            GlobalUnlock(handle);
+        }
+    }
+    CloseClipboard();
+    return out;
+}
+
+// --- Tab-completion vocabulary ----------------------------------------------
+const char *kVocabulary[] = {
+    "import", "public", "private", "node", "input", "output", "alias", "label",
+    "function", "true", "false",
+    "engine", "crankshaft", "rod_journal", "piston", "piston_parameters",
+    "connecting_rod", "connecting_rod_parameters", "cylinder_bank",
+    "cylinder_bank_parameters", "cylinder_head", "camshaft",
+    "camshaft_parameters", "harmonic_cam_lobe", "ignition_module",
+    "ignition_wire", "intake", "exhaust_system", "exhaust_system_parameters",
+    "turbocharger", "supercharger", "twincharged", "sequential_turbo",
+    "compound_turbo", "nitrous", "water_meth", "fuel", "vehicle",
+    "transmission", "main", "set_engine", "set_vehicle", "set_transmission",
+    "units", "constants", "impulse_response_library",
+    "name", "starter_torque", "starter_speed", "redline", "throttle_gamma",
+    "hf_gain", "noise", "jitter", "simulation_frequency",
+    "max_turbulence_effect", "max_burning_efficiency",
+    "enabled", "max_boost", "spool_start_rpm", "spool_full_rpm", "spool_time",
+    "decay_time", "compressor_efficiency", "intercooler_efficiency",
+    "twin_scroll", "variable_geometry", "blow_off_valve", "wastegate",
+    "boost_controller", "external_wastegate", "type", "boost_start_rpm",
+    "boost_full_rpm", "bypass_valve", "bypass_start_rpm", "bypass_full_rpm",
+    "primary", "secondary", "low_pressure", "high_pressure", "transition_rpm",
+    "bottle_mass", "flow_rate", "cooling", "start_boost", "full_boost",
+    "tank_capacity", "spray_rate",
+    "units.bar", "units.rpm", "units.sec", "units.kg", "units.L",
+    "units.minute", "units.mm", "units.cm", "units.inch", "units.ft",
+    "units.lb", "units.lb_ft", "units.deg", "units.g", "units.psi", "units.K",
+    "units.Nm", "units.hp", "units.kW", "units.rad",
+    "k_carb", "k_28inH2O", "impulse_response", "audio_volume", "volume",
+    "plenum_volume"
+};
+
+// Words from the script plus the vocabulary that start with 'base' (and are
+// longer than it), sorted and de-duplicated. The word at 'excludeStart' (the
+// one being completed) is skipped: it may run into following text.
+void CollectCompletionCandidates(
+    const std::string &text,
+    const std::string &base,
+    int excludeStart,
+    std::vector<std::string> *out)
+{
+    out->clear();
+    if (base.empty()) return;
+
+    std::string cur;
+    size_t wordStart = 0;
+    const size_t n = text.size();
+    for (size_t i = 0; i <= n; ++i) {
+        const char c = (i < n) ? text[i] : ' ';
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            || (c >= '0' && c <= '9') || c == '_' || c == '.')
+        {
+            if (cur.empty()) wordStart = i;
+            cur += c;
+        }
+        else if (!cur.empty()) {
+            if ((int)wordStart != excludeStart
+                && cur.size() > base.size()
+                && cur.compare(0, base.size(), base) == 0)
+            {
+                out->push_back(cur);
+            }
+            cur.clear();
+        }
+    }
+
+    for (const char *w : kVocabulary) {
+        const std::string s(w);
+        if (s.size() > base.size() && s.compare(0, base.size(), base) == 0) {
+            out->push_back(s);
+        }
+    }
+
+    std::sort(out->begin(), out->end());
+    out->erase(std::unique(out->begin(), out->end()), out->end());
+}
 
 enum class TokenClass { Base, Comment, String, Number, Keyword };
 
@@ -231,14 +350,16 @@ float EditorPanel::fontHeight() const {
 
 float EditorPanel::charWidth() const {
     // The console font is fixed width: measure the advance of 'M' the same
-    // way the text renderer does (Shift * height / fontHeight).
+    // way the text renderer does (Shift * height / fontHeight), then squeeze
+    // it: the code area draws with RenderMonospaceText at this advance so the
+    // letters sit closer together (cursor and click math use the same width).
     dbasic::Font *font = m_app->getEngine()->GetConsole()->GetFont();
-    if (font == nullptr) return kFontHeight * 0.68f;
+    if (font == nullptr) return kFontHeight * 0.68f * kSqueeze;
     const dbasic::Font::GlyphData *glyph = font->GetGlyphData('M');
-    if (glyph == nullptr) return kFontHeight * 0.68f;
+    if (glyph == nullptr) return kFontHeight * 0.68f * kSqueeze;
     const float scale = kFontHeight / font->GetFontHeight();
     const float w = glyph->Shift * scale;
-    return (w > 1.0f) ? w : kFontHeight * 0.68f;
+    return ((w > 1.0f) ? w : kFontHeight * 0.68f) * kSqueeze;
 }
 
 void EditorPanel::layout() {
@@ -338,15 +459,20 @@ void EditorPanel::ensureCursorVisible() {
 }
 
 void EditorPanel::insertText(const std::string &text) {
+    if (hasSelection()) deleteSelection();
     m_text.insert((size_t)m_cursor, text);
     m_cursor += (int)text.size();
     m_dirty = true;
+    m_cursorMoved = true;
+    clearCompletion();
 }
 
 void EditorPanel::moveCursor(int delta) {
     m_cursor += delta;
     if (m_cursor < 0) m_cursor = 0;
     if (m_cursor > (int)m_text.size()) m_cursor = (int)m_text.size();
+    m_cursorMoved = true;
+    clearCompletion();
 }
 
 void EditorPanel::moveLine(int delta) {
@@ -359,14 +485,133 @@ void EditorPanel::moveLine(int delta) {
     const int ts = lineStart(target);
     const int te = lineEnd(target);
     m_cursor = ts + ((col < te - ts) ? col : (te - ts));
+    m_cursorMoved = true;
+    clearCompletion();
 }
 
 void EditorPanel::moveHome() {
     m_cursor = lineStart(lineOf(m_cursor));
+    m_cursorMoved = true;
+    clearCompletion();
 }
 
 void EditorPanel::moveEnd() {
     m_cursor = lineEnd(lineOf(m_cursor));
+    m_cursorMoved = true;
+    clearCompletion();
+}
+
+void EditorPanel::deleteSelection() {
+    if (!hasSelection()) return;
+    const int a = selectionMin();
+    const int b = selectionMax();
+    m_text.erase((size_t)a, (size_t)(b - a));
+    m_cursor = a;
+    m_selAnchor = -1;
+    m_dirty = true;
+    m_cursorMoved = true;
+    clearCompletion();
+}
+
+void EditorPanel::copySelection(bool cut) {
+    if (!hasSelection()) return;
+    const int a = selectionMin();
+    const int b = selectionMax();
+    ClipboardSet(m_text.substr((size_t)a, (size_t)(b - a)));
+    if (cut) deleteSelection();
+}
+
+void EditorPanel::pasteClipboard() {
+    std::string s = ClipboardGet();
+    if (s.empty()) return;
+
+    // Normalize: drop \r, turn tabs into 4 spaces.
+    std::string clean;
+    clean.reserve(s.size());
+    for (char c : s) {
+        if (c == '\r') continue;
+        if (c == '\t') { clean += "    "; continue; }
+        clean += c;
+    }
+    insertText(clean);
+}
+
+void EditorPanel::completeWord() {
+    if (hasSelection()) deleteSelection();
+
+    // The word before the cursor: letters, digits, '_' and '.' (units.bar).
+    int start = m_cursor;
+    while (start > 0) {
+        const char c = m_text[start - 1];
+        if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+            || (c >= '0' && c <= '9') || c == '_' || c == '.') --start;
+        else break;
+    }
+    const std::string word = m_text.substr((size_t)start, (size_t)(m_cursor - start));
+    if (word.empty()) {
+        insertText("    ");
+        return;
+    }
+
+    // Continuing a Tab cycle: the text still starts with the typed prefix.
+    std::string base = word;
+    const bool cycling = m_completionActive && start == m_completionStart
+        && word.compare(0, m_completionBase.size(), m_completionBase) == 0;
+    if (cycling) base = m_completionBase;
+
+    std::vector<std::string> candidates;
+    CollectCompletionCandidates(m_text, base, start, &candidates);
+    if (candidates.empty()) {
+        insertText("    ");
+        return;
+    }
+
+    int index = 0;
+    if (cycling) {
+        for (int i = 0; i < (int)candidates.size(); ++i) {
+            if (candidates[i] == word) {
+                index = (i + 1) % (int)candidates.size();
+                break;
+            }
+        }
+    }
+
+    const std::string pick = candidates[index];
+    m_text.erase((size_t)start, (size_t)(m_cursor - start));
+    m_text.insert((size_t)start, pick);
+    m_cursor = start + (int)pick.size();
+    m_dirty = true;
+    m_cursorMoved = true;
+
+    // Remember the cycle (set after the edit: insertText clears it).
+    m_completionActive = true;
+    m_completionStart = start;
+    m_completionBase = base;
+    m_completionIndex = index;
+}
+
+int EditorPanel::positionFromPoint(const Point &p) const {
+    const int visible = visibleLines();
+    int rel = (int)((m_codeBounds.top() - 4.0f - p.y) / kLineHeight);
+    if (rel < 0) rel = 0;
+    if (rel > visible - 1) rel = visible - 1;
+    int line = m_scrollLine + rel;
+    if (line > lineCount() - 1) line = lineCount() - 1;
+    if (line < 0) line = 0;
+
+    const float textLeft = m_codeBounds.left() + 8.0f + kGutterWidth;
+    int col = (int)((p.x - textLeft) / charWidth() + 0.5f);
+    if (col < 0) col = 0;
+
+    const int start = lineStart(line);
+    const int end = lineEnd(line);
+    if (col > end - start) col = end - start;
+    return start + col;
+}
+
+bool EditorPanel::inButtonArea(const Point &p) const {
+    return m_backButton.overlaps(p) || m_applyButton.overlaps(p)
+        || m_guideButton.overlaps(p) || m_resetButton.overlaps(p);
 }
 
 bool EditorPanel::keyRepeat(int keyCode, bool down, float dt) {
@@ -396,31 +641,64 @@ void EditorPanel::processInput(float dt) {
     layout();
 
     const bool shift = engine->IsKeyDown(ysKey::Code::Shift);
+    const bool ctrl = engine->IsKeyDown(ysKey::Code::LeftControl)
+        || engine->IsKeyDown(ysKey::Code::RightControl);
+
+    // --- Ctrl shortcuts: select all / copy / cut / paste ----------------------
+    if (ctrl) {
+        if (keyRepeat((int)ysKey::Code::A, engine->IsKeyDown(ysKey::Code::A), dt)) {
+            m_selAnchor = 0;
+            m_cursor = (int)m_text.size();
+            m_cursorMoved = true;
+            clearCompletion();
+        }
+        if (keyRepeat((int)ysKey::Code::C, engine->IsKeyDown(ysKey::Code::C), dt)) copySelection(false);
+        if (keyRepeat((int)ysKey::Code::X, engine->IsKeyDown(ysKey::Code::X), dt)) copySelection(true);
+        if (keyRepeat((int)ysKey::Code::V, engine->IsKeyDown(ysKey::Code::V), dt)) pasteClipboard();
+    }
 
     // --- Editing / navigation keys ------------------------------------------
     if (keyRepeat((int)ysKey::Code::Back, engine->IsKeyDown(ysKey::Code::Back), dt)) {
-        if (m_cursor > 0) {
+        if (hasSelection()) deleteSelection();
+        else if (m_cursor > 0) {
             m_text.erase((size_t)m_cursor - 1, 1);
             --m_cursor;
             m_dirty = true;
+            m_cursorMoved = true;
+            clearCompletion();
         }
     }
     if (keyRepeat((int)ysKey::Code::Delete, engine->IsKeyDown(ysKey::Code::Delete), dt)) {
-        if (m_cursor < (int)m_text.size()) {
+        if (hasSelection()) deleteSelection();
+        else if (m_cursor < (int)m_text.size()) {
             m_text.erase((size_t)m_cursor, 1);
             m_dirty = true;
+            m_cursorMoved = true;
+            clearCompletion();
         }
     }
-    if (keyRepeat((int)ysKey::Code::Left, engine->IsKeyDown(ysKey::Code::Left), dt)) moveCursor(-1);
-    if (keyRepeat((int)ysKey::Code::Right, engine->IsKeyDown(ysKey::Code::Right), dt)) moveCursor(1);
-    if (keyRepeat((int)ysKey::Code::Up, engine->IsKeyDown(ysKey::Code::Up), dt)) moveLine(-1);
-    if (keyRepeat((int)ysKey::Code::Down, engine->IsKeyDown(ysKey::Code::Down), dt)) moveLine(1);
-    if (keyRepeat((int)ysKey::Code::Home, engine->IsKeyDown(ysKey::Code::Home), dt)) moveHome();
-    if (keyRepeat((int)ysKey::Code::End, engine->IsKeyDown(ysKey::Code::End), dt)) moveEnd();
-    if (keyRepeat((int)ysKey::Code::PageUp, engine->IsKeyDown(ysKey::Code::PageUp), dt)) moveLine(-visibleLines());
-    if (keyRepeat((int)ysKey::Code::PageDown, engine->IsKeyDown(ysKey::Code::PageDown), dt)) moveLine(visibleLines());
+
+    // Shift extends the selection from the anchor; a plain move drops it.
+    auto extendAnchor = [this, shift]() {
+        if (shift) {
+            if (m_selAnchor < 0) m_selAnchor = m_cursor;
+        }
+        else {
+            clearSelection();
+        }
+    };
+
+    if (keyRepeat((int)ysKey::Code::Left, engine->IsKeyDown(ysKey::Code::Left), dt)) { extendAnchor(); moveCursor(-1); }
+    if (keyRepeat((int)ysKey::Code::Right, engine->IsKeyDown(ysKey::Code::Right), dt)) { extendAnchor(); moveCursor(1); }
+    if (keyRepeat((int)ysKey::Code::Up, engine->IsKeyDown(ysKey::Code::Up), dt)) { extendAnchor(); moveLine(-1); }
+    if (keyRepeat((int)ysKey::Code::Down, engine->IsKeyDown(ysKey::Code::Down), dt)) { extendAnchor(); moveLine(1); }
+    if (keyRepeat((int)ysKey::Code::Home, engine->IsKeyDown(ysKey::Code::Home), dt)) { extendAnchor(); moveHome(); }
+    if (keyRepeat((int)ysKey::Code::End, engine->IsKeyDown(ysKey::Code::End), dt)) { extendAnchor(); moveEnd(); }
+    if (keyRepeat((int)ysKey::Code::PageUp, engine->IsKeyDown(ysKey::Code::PageUp), dt)) { extendAnchor(); moveLine(-visibleLines()); }
+    if (keyRepeat((int)ysKey::Code::PageDown, engine->IsKeyDown(ysKey::Code::PageDown), dt)) { extendAnchor(); moveLine(visibleLines()); }
 
     if (keyRepeat((int)ysKey::Code::Return, engine->IsKeyDown(ysKey::Code::Return), dt)) {
+        if (hasSelection()) deleteSelection();
         // Auto-indent: copy the leading whitespace of the current line.
         const int ls = lineStart(lineOf(m_cursor));
         int indentEnd = ls;
@@ -429,49 +707,58 @@ void EditorPanel::processInput(float dt) {
         insertText("\n" + m_text.substr((size_t)ls, (size_t)(indentEnd - ls)));
     }
     if (keyRepeat((int)ysKey::Code::Tab, engine->IsKeyDown(ysKey::Code::Tab), dt)) {
-        insertText("    ");
+        // Tab completes the word before the cursor (Tab again cycles through
+        // the matches); with no match it inserts 4 spaces.
+        completeWord();
     }
 
-    // --- Printable characters ------------------------------------------------
-    for (int i = 0; i < 26; ++i) {
-        const int code = (int)ysKey::Code::A + i;
-        if (keyRepeat(code, engine->IsKeyDown((ysKey::Code)code), dt)) {
-            char c = (char)('a' + i);
-            if (shift) c = (char)('A' + i);
-            insertText(std::string(1, c));
+    // --- Printable characters (not while Ctrl is held) ------------------------
+    if (!ctrl) {
+        for (int i = 0; i < 26; ++i) {
+            const int code = (int)ysKey::Code::A + i;
+            if (keyRepeat(code, engine->IsKeyDown((ysKey::Code)code), dt)) {
+                char c = (char)('a' + i);
+                if (shift) c = (char)('A' + i);
+                insertText(std::string(1, c));
+            }
+        }
+
+        struct CharKey { ysKey::Code code; char plain; char shifted; };
+        static const CharKey kCharKeys[] = {
+            { ysKey::Code::N0, '0', ')' }, { ysKey::Code::N1, '1', '!' },
+            { ysKey::Code::N2, '2', '@' }, { ysKey::Code::N3, '3', '#' },
+            { ysKey::Code::N4, '4', '$' }, { ysKey::Code::N5, '5', '%' },
+            { ysKey::Code::N6, '6', '^' }, { ysKey::Code::N7, '7', '&' },
+            { ysKey::Code::N8, '8', '*' }, { ysKey::Code::N9, '9', '(' },
+            { ysKey::Code::Space, ' ', ' ' },
+            { ysKey::Code::OEM_Comma, ',', '<' },
+            { ysKey::Code::OEM_Period, '.', '>' },
+            { ysKey::Code::OEM_Minus, '-', '_' },
+            { ysKey::Code::OEM_Plus, '=', '+' },
+            { ysKey::Code::OEM_1, ';', ':' },
+            { ysKey::Code::OEM_2, '/', '?' },
+            { ysKey::Code::OEM_7, '\'', '"' },
+            { ysKey::Code::OEM_4, '[', '{' },
+            { ysKey::Code::OEM_6, ']', '}' },
+            { ysKey::Code::Multiply, '*', '*' },
+            { ysKey::Code::Add, '+', '+' },
+            { ysKey::Code::Subtract, '-', '-' },
+            { ysKey::Code::Divide, '/', '/' },
+            { ysKey::Code::Decimal, '.', '.' }
+        };
+        for (const CharKey &k : kCharKeys) {
+            if (keyRepeat((int)k.code, engine->IsKeyDown(k.code), dt)) {
+                insertText(std::string(1, shift ? k.shifted : k.plain));
+            }
         }
     }
 
-    struct CharKey { ysKey::Code code; char plain; char shifted; };
-    static const CharKey kCharKeys[] = {
-        { ysKey::Code::N0, '0', ')' }, { ysKey::Code::N1, '1', '!' },
-        { ysKey::Code::N2, '2', '@' }, { ysKey::Code::N3, '3', '#' },
-        { ysKey::Code::N4, '4', '$' }, { ysKey::Code::N5, '5', '%' },
-        { ysKey::Code::N6, '6', '^' }, { ysKey::Code::N7, '7', '&' },
-        { ysKey::Code::N8, '8', '*' }, { ysKey::Code::N9, '9', '(' },
-        { ysKey::Code::Space, ' ', ' ' },
-        { ysKey::Code::OEM_Comma, ',', '<' },
-        { ysKey::Code::OEM_Period, '.', '>' },
-        { ysKey::Code::OEM_Minus, '-', '_' },
-        { ysKey::Code::OEM_Plus, '=', '+' },
-        { ysKey::Code::OEM_1, ';', ':' },
-        { ysKey::Code::OEM_2, '/', '?' },
-        { ysKey::Code::OEM_7, '\'', '"' },
-        { ysKey::Code::OEM_4, '[', '{' },
-        { ysKey::Code::OEM_6, ']', '}' },
-        { ysKey::Code::Multiply, '*', '*' },
-        { ysKey::Code::Add, '+', '+' },
-        { ysKey::Code::Subtract, '-', '-' },
-        { ysKey::Code::Divide, '/', '/' },
-        { ysKey::Code::Decimal, '.', '.' }
-    };
-    for (const CharKey &k : kCharKeys) {
-        if (keyRepeat((int)k.code, engine->IsKeyDown(k.code), dt)) {
-            insertText(std::string(1, shift ? k.shifted : k.plain));
-        }
+    // Follow the cursor only when it actually moved: mouse-wheel scrolling
+    // stays where the player scrolled to.
+    if (m_cursorMoved) {
+        ensureCursorVisible();
+        m_cursorMoved = false;
     }
-
-    ensureCursorVisible();
 }
 
 void EditorPanel::render() {
@@ -511,6 +798,10 @@ void EditorPanel::render() {
         const int cursorLine = lineOf(m_cursor);
         const int cursorCol = m_cursor - lineStart(cursorLine);
 
+        const bool selecting = hasSelection();
+        const int selMin = selectionMin();
+        const int selMax = selectionMax();
+
         std::vector<Token> tokens;
         for (int i = 0; i < visible; ++i) {
             const int line = m_scrollLine + i;
@@ -528,6 +819,17 @@ void EditorPanel::render() {
                     m_codeBounds.left() + 8.0f + kGutterWidth - 4.0f, yBottom, yTop),
                 fh * 0.85f, Bounds::rm, Bounds::rm);
 
+            // Selection highlight (behind the text of this line)
+            if (selecting && selMax > ls && selMin <= le) {
+                const int c0 = ((selMin > ls) ? selMin : ls) - ls;
+                const int c1 = ((selMax < le) ? selMax : le) - ls;
+                if (c1 > c0) {
+                    drawBox(Bounds(textLeft + c0 * cw, textLeft + c1 * cw,
+                        yBottom + 1.0f, yTop - 1.0f),
+                        mix(m_app->getBackgroundColor(), m_app->getHightlight1Color(), 0.32f));
+                }
+            }
+
             // Cursor (drawn behind the text of this line)
             if (line == cursorLine) {
                 const float cx = textLeft + cursorCol * cw;
@@ -535,7 +837,8 @@ void EditorPanel::render() {
                     mix(m_app->getBackgroundColor(), m_app->getHightlight1Color(), 0.55f));
             }
 
-            // Syntax-highlighted tokens
+            // Syntax-highlighted tokens, drawn one character at a time at the
+            // squeezed advance so the letters sit closer together.
             const std::string text = m_text.substr((size_t)ls, (size_t)(le - ls));
             TokenizeLine(text, &tokens);
             float x = textLeft;
@@ -551,11 +854,14 @@ void EditorPanel::render() {
                     default: break;
                 }
                 m_app->getTextRenderer()->SetColor(ysColor::linearToSrgb(color));
-                const std::string run = text.substr((size_t)t.start, (size_t)t.length);
-                drawAlignedText(run,
-                    Bounds(x, x + t.length * cw + 4.0f, yBottom, yTop),
-                    fh, Bounds::lm, Bounds::lm);
-                x += t.length * cw;
+                for (int k = 0; k < t.length; ++k) {
+                    const char ch = text[t.start + k];
+                    if (ch != ' ') {
+                        drawAlignedText(std::string(1, ch),
+                            Bounds(x, x + cw + 2.0f, yBottom, yTop), fh, Bounds::lm, Bounds::lm);
+                    }
+                    x += cw;
+                }
             }
             m_app->getTextRenderer()->SetColor(
                 ysColor::linearToSrgb(m_app->getForegroundColor()));
@@ -619,7 +925,7 @@ void EditorPanel::render() {
             footer.verticalSplit(0.64f, 1.0f), 0.5f);
         fitText("E85 / RACE FUELS: REPLACE fuel(...) WITH e85_fuel()",
             footer.verticalSplit(0.32f, 0.64f), 0.5f);
-        fitText("WHEEL: SCROLL   CLICK: PLACE CURSOR",
+        fitText("TAB: COMPLETE   DRAG: SELECT   WHEEL: SCROLL",
             footer.verticalSplit(0.0f, 0.32f), 0.5f);
     }
 
@@ -640,8 +946,56 @@ void EditorPanel::render() {
     UiElement::render();
 }
 
+void EditorPanel::onMouseDown(const Point &mouseLocal) {
+    layout();
+    m_suppressClick = false;
+
+    // Buttons and the guide panel are handled by onMouseClick.
+    if (inButtonArea(mouseLocal)) return;
+    if (m_app->isCareerGuideOn() && m_guideBounds.overlaps(mouseLocal)) return;
+
+    if (m_codeBounds.overlaps(mouseLocal)) {
+        // Press in the code area: place the cursor, start a selection. With
+        // Shift held the old cursor becomes the anchor (Shift+click extends).
+        const int pos = positionFromPoint(mouseLocal);
+        dbasic::DeltaEngine *engine = m_app->getEngine();
+        const bool shift = (engine != nullptr) && engine->IsKeyDown(ysKey::Code::Shift);
+        if (!shift) m_selAnchor = pos;
+        else if (m_selAnchor < 0) m_selAnchor = m_cursor;
+        m_cursor = pos;
+        m_dragSelecting = true;
+        m_dragMoved = false;
+        m_cursorMoved = true;
+        clearCompletion();
+    }
+}
+
+void EditorPanel::onDrag(const Point &p0, const Point &mouse0, const Point &mouse) {
+    if (!m_dragSelecting) return;
+
+    // 'mouse' is in world coordinates: convert to this panel's local space.
+    // The anchor stays where the press was, so this selects the dragged range.
+    m_cursor = positionFromPoint(worldToLocal(mouse));
+    m_dragMoved = true;
+    m_cursorMoved = true;
+    clearCompletion();
+}
+
+void EditorPanel::onMouseUp(const Point &mouseLocal) {
+    // A press in the code area is already handled (cursor / selection), so
+    // the click that follows must not move the cursor again.
+    if (m_dragSelecting) m_suppressClick = true;
+    m_dragSelecting = false;
+    m_dragMoved = false;
+}
+
 void EditorPanel::onMouseClick(const Point &mouseLocal) {
     layout();
+
+    if (m_suppressClick) {
+        m_suppressClick = false;
+        return;
+    }
 
     if (m_backButton.overlaps(mouseLocal)) {
         m_app->closeEditor();
@@ -675,21 +1029,6 @@ void EditorPanel::onMouseClick(const Point &mouseLocal) {
             return;
         }
         return;
-    }
-
-    // Click in the code area: place the cursor.
-    if (m_codeBounds.overlaps(mouseLocal)) {
-        const int rel = (int)((m_codeBounds.top() - 4.0f - mouseLocal.y) / kLineHeight);
-        int line = m_scrollLine + ((rel < 0) ? 0 : rel);
-        if (line > lineCount() - 1) line = lineCount() - 1;
-        if (line < 0) line = 0;
-        const float textLeft = m_codeBounds.left() + 8.0f + kGutterWidth;
-        int col = (int)((mouseLocal.x - textLeft) / charWidth() + 0.5f);
-        if (col < 0) col = 0;
-        const int start = lineStart(line);
-        const int end = lineEnd(line);
-        if (col > end - start) col = end - start;
-        m_cursor = start + col;
     }
 }
 

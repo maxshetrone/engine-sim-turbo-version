@@ -777,6 +777,19 @@ engine engine(
 
 The whole file is `assets/engines/turbo-mod-demos/10_bmw_m52_sequential.mr`.
 
+## What's new in v2.0.1 — script editor polish
+
+- The code area draws with a squeezed (80 %) character advance: letters sit
+  closer together; cursor / click positions use the same width.
+- Scrolling: the view only follows the cursor when the cursor moves, so the
+  wheel / PageUp / PageDown scroll anywhere in the file.
+- Text selection: mouse drag, Shift+click, Shift+arrows/Home/End/PageUp/
+  PageDown, Ctrl+A; typing or Backspace/Delete replaces/deletes it;
+  Ctrl+C / Ctrl+X / Ctrl+V (Windows clipboard).
+- Tab completion: Tab completes the word before the cursor from your script
+  words + the engine vocabulary (turbocharger, max_boost, spool_start_rpm,
+  units.bar, ...); Tab again cycles the matches; no match = 4 spaces.
+
 ## What's new in v2.0.0 — main menu, career mode, in-game script editor
 
 - **Main menu** at startup: CREATIVE MODE (free sandbox) or CAREER MODE.

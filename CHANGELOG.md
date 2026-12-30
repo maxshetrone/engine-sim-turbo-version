@@ -7,6 +7,31 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v2.0.1 — 2026-12-29 — script editor: tighter text, selection, Tab completion, scroll fix
+
+### Fixed
+- **Scrolling** — the view no longer snaps back to the cursor. The code view
+  now follows the cursor only when the cursor actually moves, so the mouse
+  wheel (and PageUp/PageDown) scroll anywhere in the file (before, the top
+  line stuck at `cursor line - visible lines`, about line 102).
+
+### Changed
+- **Tighter letters** — the code area draws one character at a time at a
+  squeezed advance (80 % of the font's advance), so the letters sit closer
+  together instead of spread out. Cursor and click positions use the same
+  width.
+
+### Added
+- **Text selection** — drag with the mouse, Shift+click, Shift+arrows /
+  Home / End / PageUp / PageDown, or Ctrl+A to select (highlighted).
+  Typing or Backspace/Delete replaces / deletes the selection.
+  Ctrl+C copies, Ctrl+X cuts, Ctrl+V pastes (Windows clipboard).
+- **Tab completion** — Tab completes the word before the cursor from the
+  words in your script plus the engine vocabulary (turbocharger, max_boost,
+  spool_start_rpm, units.bar, ...). Tab again cycles through the matches;
+  with no match Tab inserts 4 spaces like before. The guide footer now lists
+  the new controls.
+
 ## v2.0.0 — 2026-12-29 — MAIN MENU, CAREER MODE & THE IN-GAME SCRIPT EDITOR
 
 ### Added

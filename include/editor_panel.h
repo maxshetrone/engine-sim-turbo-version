@@ -19,6 +19,9 @@ class EditorPanel : public UiElement {
         virtual void initialize(EngineSimApplication *app) override;
         virtual void update(float dt) override;
         virtual void render() override;
+        virtual void onMouseDown(const Point &mouseLocal) override;
+        virtual void onMouseUp(const Point &mouseLocal) override;
+        virtual void onDrag(const Point &p0, const Point &mouse0, const Point &mouse) override;
         virtual void onMouseClick(const Point &mouseLocal) override;
         virtual void onMouseScroll(int mouseScroll) override;
 
@@ -62,6 +65,25 @@ class EditorPanel : public UiElement {
         float charWidth() const;
         float fontHeight() const;
 
+        // Selection (anchor + cursor), editing helpers and Tab completion.
+        bool hasSelection() const {
+            return m_selAnchor >= 0 && m_selAnchor != m_cursor;
+        }
+        int selectionMin() const {
+            return (m_selAnchor < m_cursor) ? m_selAnchor : m_cursor;
+        }
+        int selectionMax() const {
+            return (m_selAnchor < m_cursor) ? m_cursor : m_selAnchor;
+        }
+        void clearSelection() { m_selAnchor = -1; }
+        void deleteSelection();
+        void copySelection(bool cut);
+        void pasteClipboard();
+        void completeWord();
+        void clearCompletion() { m_completionActive = false; }
+        int positionFromPoint(const Point &p) const;
+        bool inButtonArea(const Point &p) const;
+
         std::string m_text;
         int m_cursor;
         int m_scrollLine;
@@ -69,6 +91,16 @@ class EditorPanel : public UiElement {
 
         std::string m_status;
         bool m_statusError;
+
+        int m_selAnchor = -1;
+        bool m_dragSelecting = false;
+        bool m_dragMoved = false;
+        bool m_suppressClick = false;
+        bool m_cursorMoved = true;
+        bool m_completionActive = false;
+        int m_completionStart = 0;
+        std::string m_completionBase;
+        int m_completionIndex = 0;
 
         KeyState m_keys[256];
 

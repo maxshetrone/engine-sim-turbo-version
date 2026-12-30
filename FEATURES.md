@@ -195,9 +195,11 @@ notes of a version (including fixes and internal changes) see
   that complete automatically from your results; saved in `career.txt` —
   v2.0.0.
 - **In-game script editor** — syntax highlighting, line numbers, click-to-
-  place cursor, typing with auto-indent, Tab = 4 spaces, scroll, and
-  `[APPLY & TEST]` (compile + load; restores the old script on a compile
-  error) / `[RESET]` — v2.0.0.
+  place cursor, typing with auto-indent, and `[APPLY & TEST]` (compile +
+  load; restores the old script on a compile error) / `[RESET]` — v2.0.0.
+  Compact letter spacing, free mouse-wheel scrolling, text selection (mouse
+  drag, Shift+arrows, Ctrl+A, Ctrl+C/X/V) and Tab word completion with
+  cycling through matches (Tab again) — v2.0.1.
 - **Locked parts** — parts whose upgrade is not owned yet (`turbocharger(`,
   `supercharger(`, `twincharged(`, `sequential_turbo(`, `compound_turbo(`,
   `nitrous(`, `water_meth(`, `e85_fuel(`, `twin_scroll:`,
