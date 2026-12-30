@@ -7,6 +7,59 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v2.0.0 — 2026-12-29 — MAIN MENU, CAREER MODE & THE IN-GAME SCRIPT EDITOR
+
+### Added
+- **Main menu** — the game opens on a start screen: **CREATIVE MODE** (the
+  free sandbox, everything unlocked) or **CAREER MODE** (below). `[Esc]` quits.
+- **CAREER MODE** — start with a stock Honda B18C5 (no forced induction),
+  $1500 and a script you build yourself:
+  - **Garage (CAREER hub, `[Tab]`)** — credits, an upgrade shop (click a
+    row to buy) and 8 events that pay credits.
+  - **Upgrades** — TURBOCHARGER $1200, SUPERCHARGER $1400, TWIN-SCROLL $900
+    (needs turbo), VGT $1200 (needs turbo), NITROUS $1000, WATER-METH $800,
+    RACE FUELS $500 (e85 / race gas / methanol), TWINCHARGING $2500 (needs
+    turbo + supercharger), SEQUENTIAL TURBOS $2000, COMPOUND TURBOS $2000.
+  - **Events** — FIRST BOOST (dyno 200 hp+, $800), QUICK LAUNCH (0-60 mph
+    in 6.0 s, $1000), QUARTER MASTER (1/4 mile in 13.0 s, $1200), STOPPING
+    POWER (60-0 mph in 40 m, $600), SERIOUS POWER (350 hp+, $1500), MILE
+    RUNNER (standing mile in 40.0 s, $1000), 300 CLUB (0-300 km/h in 30 s,
+    $2000), FIVE HUNDRED (500 hp+, $3000). They complete automatically from
+    your dyno pulls, drag strip times and braking tests.
+  - **Save file** — `career.txt` next to `settings.cfg` (credits, upgrades,
+    events, guide toggle). Delete it to restart the career.
+  - The DEMOS browser is disabled in career mode: your car is the career
+    script (working copy: `assets/career/career_car.mr`).
+- **IN-GAME SCRIPT EDITOR** (career screen, `[Tab]` or EDIT SCRIPT) — edit
+  the engine script inside the game:
+  - **Syntax highlighting** — keywords, numbers, strings and comments in
+    different colours, line numbers, a cursor you can click to place, and
+    keyboard editing (type, Enter with auto-indent, Tab = 4 spaces,
+    Backspace/Delete, arrows, Home/End, PageUp/PageDown, wheel scroll,
+    hold to repeat).
+  - **Locked parts** — `[APPLY & TEST]` validates first: a part you have not
+    bought yet (`turbocharger(`, `supercharger(`, `twincharged(`,
+    `sequential_turbo(`, `compound_turbo(`, `nitrous(`, `water_meth(`,
+    `e85_fuel(` / `race_gas_fuel(` / `methanol_fuel(`, `twin_scroll:`,
+    `variable_geometry:`) is rejected with
+    `LOCKED PART: <NAME> - BUY IT IN THE CAREER GARAGE`. Commented-out
+    parts do not count.
+  - **APPLY & TEST** saves the script, compiles it and loads the engine; a
+    compile error restores the previous script and reports `COMPILE FAILED`.
+    `[RESET]` restores the stock script.
+  - **GUIDE panel** (GUIDE: ON/OFF, saved) — the hard parts done for you:
+    9 ready-made snippets (TURBOCHARGER, SUPERCHARGER, TWIN-SCROLL, VGT,
+    TWINCHARGED, SEQUENTIAL, COMPOUND, NITROUS, WATER-METH) that insert at
+    the cursor with one click. Locked ones show LOCKED and refuse. Turn the
+    guide off for a plain, full-width editor.
+
+### Changed
+- `[Tab]` in career mode cycles the normal screens plus the CAREER hub and
+  the SCRIPT EDITOR (no DEMOS screen). In the editor `[Esc]` goes back to
+  the hub instead of quitting; game hotkeys (Q/W/E/R, 1-5 slow-mo, Return,
+  F, Insert, Tab) are suspended while typing.
+- The game now always starts on the main menu.
+
 ## v1.8.0 — 2026-12-29 — live tuning, audio page, engine spec card, demo overhaul
 
 ### Added

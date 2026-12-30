@@ -32,6 +32,9 @@
 #include "style_panel.h"
 #include "audio_panel.h"
 #include "spec_panel.h"
+#include "main_menu_panel.h"
+#include "career_panel.h"
+#include "editor_panel.h"
 #include "image_renderer.h"
 
 #include "delta.h"
@@ -69,6 +72,22 @@ enum class DashElement : int {
     MixerVol, MixerConv, MixerHfGain, MixerLfNoise, MixerHfNoise, MixerLevel,
 
     Count
+};
+
+// Career upgrades (v2.0.0): indices / bit positions in the career save.
+// Each one unlocks a part (or a part option) for the in-game script editor.
+enum CareerUpgradeId {
+    CareerUpTurbo = 0,
+    CareerUpSupercharger,
+    CareerUpTwinScroll,
+    CareerUpVgt,
+    CareerUpNitrous,
+    CareerUpWaterMeth,
+    CareerUpFuels,
+    CareerUpTwincharged,
+    CareerUpSequential,
+    CareerUpCompound,
+    CareerUpCount
 };
 
 class EngineSimApplication {
@@ -179,6 +198,71 @@ class EngineSimApplication {
             std::string value;
         };
         void getEngineSpec(std::vector<SpecRow> *rows) const;
+
+        // --- v2.0.0: main menu, career mode, in-game script editor -----------
+        // The game starts on the main menu: CREATIVE MODE is the free
+        // sandbox (everything unlocked), CAREER MODE starts with a stock car,
+        // credits, purchasable upgrades and events - and the script editor.
+        enum class GameMode { Menu = 0, Creative = 1, Career = 2 };
+        static constexpr int ScreenMainMenu = 8;
+        static constexpr int ScreenCareer = 9;
+        static constexpr int ScreenEditor = 10;
+
+        GameMode getGameMode() const { return m_gameMode; }
+        bool isCareer() const { return m_gameMode == GameMode::Career; }
+        void enterCreativeMode();
+        void enterCareerMode();
+        void openMainMenu();
+        void openCareerHub() { m_screen = ScreenCareer; }
+        void closeCareerHub() { m_screen = 0; }
+        void closeEditor() { m_screen = ScreenCareer; }
+
+        // Deferred requests: loading a script rebuilds the UI, so the panels
+        // must not trigger a load from inside their own click handlers (the
+        // work runs on the next frame, like the STYLE / DEMOS selections).
+        void requestMode(int mode) { m_requestedMode = mode; }   // 0 = creative, 1 = career
+        void requestScriptApply(const std::string &text) {
+            m_requestedScriptText = text;
+            m_requestedScriptApply = true;
+        }
+        void requestScriptReset() { m_requestedScriptReset = true; }
+
+        // Career wallet / upgrades / events.
+        int getCareerCredits() const { return m_careerCredits; }
+        int getUpgradeCount() const;
+        bool isUpgradeOwned(int index) const {
+            return (m_careerUpgrades & (1u << index)) != 0;
+        }
+        bool isUpgradeAvailable(int index) const;
+        struct CareerUpgradeInfo {
+            std::string name;
+            std::string desc;
+            int cost;
+            bool owned;
+            bool available;
+        };
+        CareerUpgradeInfo getUpgradeInfo(int index) const;
+        bool buyUpgrade(int index);
+        int getCareerEventCount() const;
+        struct CareerEventInfo {
+            std::string name;
+            std::string desc;
+            int reward;
+            bool done;
+        };
+        CareerEventInfo getCareerEventInfo(int index) const;
+        bool isCareerGuideOn() const { return m_careerGuide; }
+        void toggleCareerGuide();
+        void careerCheckEvents();
+
+        // Script editor: the career car's working copy.
+        void openEditor();
+        std::string getCareerScriptPath() const;
+        // Validates (locked parts!), saves and loads the edited script.
+        bool careerValidateScript(const std::string &text, std::string *message) const;
+        bool careerApplyScript(const std::string &text, std::string *message);
+        void careerResetScript();
+        std::string getCareerCarName() const { return "Honda B18C5 [VTEC, I4]"; }
         const std::string &getLoadedEngineScript() const { return m_loadedEngineScript; }
         void updateDiscordStatus();
         void drawGenerated(
@@ -476,6 +560,25 @@ class EngineSimApplication {
         DemoPanel *m_demoPanel;
         AudioPanel *m_audioPanel;
         SpecPanel *m_specPanel;
+        MainMenuPanel *m_mainMenuPanel;
+        CareerPanel *m_careerPanel;
+        EditorPanel *m_editorPanel;
+
+        // --- v2.0.0 career state (saved in career.txt next to settings.cfg) --
+        GameMode m_gameMode = GameMode::Menu;
+        int m_careerCredits = 1500;
+        unsigned int m_careerUpgrades = 0;
+        unsigned int m_careerEventsDone = 0;
+        bool m_careerGuide = true;
+        std::string getCareerSavePath() const;
+        void loadCareer();
+        void saveCareer();
+
+        int m_requestedMode = -1;
+        std::string m_requestedScriptText;
+        bool m_requestedScriptApply = false;
+        bool m_requestedScriptReset = false;
+
         void destroyLayoutThumbnails();
 
     public:

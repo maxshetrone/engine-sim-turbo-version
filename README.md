@@ -1,6 +1,6 @@
 # Engine Sim Turbo Version (ES2D Turbo Version)
 
-**Current release: v1.8.0** — the version string lives in
+**Current release: v2.0.0** — the version string lives in
 `src/engine_sim_application.cpp` (`s_buildVersion`) and is shown in the
 window title, the BUILD line and in Discord.
 
@@ -106,6 +106,18 @@ repository).
 - **Blow-off valve gated on the part (new in v1.8.0)** — the blow-off
   "psshh" only plays when `blow_off_valve` > 0 on the turbocharger; a turbo
   without one gives the compressor surge flutter instead.
+- **Main menu, CAREER MODE and the IN-GAME SCRIPT EDITOR (new in v2.0.0)** —
+  the game starts on a menu: CREATIVE MODE (the free sandbox) or CAREER
+  MODE: start with a stock Honda B18C5 and $1500, buy upgrades in the garage
+  (turbocharger, supercharger, nitrous, water-meth, race fuels, twincharging,
+  sequential/compound turbos, twin-scroll, VGT), earn credits from dyno and
+  drag-strip events, and **code the engine yourself in the in-game editor**:
+  syntax highlighting, click-to-place cursor, typing with auto-indent, and a
+  GUIDE panel with ready-made snippets that insert parts at the cursor
+  (toggle it off for a plain editor). Parts you have not bought yet are
+  rejected with `LOCKED PART: ...` — buy the upgrade, then apply. `[APPLY &
+  TEST]` compiles and loads your script; `[RESET]` restores the stock car.
+  Career progress is saved in `career.txt` next to `settings.cfg`.
 - **Settings are remembered** — the game saves its settings to `settings.cfg`
   next to the exe and restores them on the next start: the audio trims
   (AUDIO page), simulation frequency, auto-shift `[P]`, exhaust cutout `[O]`,

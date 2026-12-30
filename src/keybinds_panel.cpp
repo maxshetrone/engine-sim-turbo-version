@@ -35,7 +35,8 @@ KeybindsPanel::KeybindsPanel() {
 
     // Audio / view / system keys (right column)
     m_systemKeys = {
-        { "TAB", "Switch screen (dash / engine / tach / keybinds / style / demos / audio / spec)" },
+        { "TAB", "Switch screen (dash / engine / tach / keybinds / style / demos / audio / spec; career adds hub + editor)" },
+        { "EDITOR", "Career script editor: type code, Tab = 4 spaces, Esc = back to hub" },
         { "STYLE / DEMOS", "Dash buttons: pick theme, layout or demo engine" },
         { "AUDIO / SPEC", "[Tab] pages: audio mixer (volume, reverb, noise, sim freq) / engine spec card" },
         { "Z + WHEEL", "Turbo pitch (0.50x - 2.00x)" },
@@ -49,7 +50,7 @@ KeybindsPanel::KeybindsPanel() {
         { "F1 / F2", "Rotate engine view (F3 = reset)" },
         { "F", "Fullscreen on / off" },
         { "INSERT", "Start / stop video recording" },
-        { "ESC", "Quit" },
+        { "ESC", "Quit (in the script editor: back to the career hub)" },
     };
 }
 

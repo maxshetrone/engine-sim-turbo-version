@@ -184,6 +184,28 @@ notes of a version (including fixes and internal changes) see
   to `workspace\video_capture\engine_sim_video_capture_<date>_<time>.mp4`
   (FFmpeg based) — v1.4.2, audio + colors in v1.4.3.
 
+## Career mode & script editor (v2.0.0)
+
+- **Main menu** — the game opens on CREATIVE MODE (free sandbox) / CAREER
+  MODE (progression) — v2.0.0.
+- **Career mode** — stock Honda B18C5, $1500, a garage with 10 upgrades
+  (turbocharger, supercharger, twin-scroll, VGT, nitrous, water-meth, race
+  fuels, twincharging, sequential turbos, compound turbos) and 8 credit-paying
+  events (dyno power, 0-60, 1/4 mile, standing mile, 0-300, 60-0 braking)
+  that complete automatically from your results; saved in `career.txt` —
+  v2.0.0.
+- **In-game script editor** — syntax highlighting, line numbers, click-to-
+  place cursor, typing with auto-indent, Tab = 4 spaces, scroll, and
+  `[APPLY & TEST]` (compile + load; restores the old script on a compile
+  error) / `[RESET]` — v2.0.0.
+- **Locked parts** — parts whose upgrade is not owned yet (`turbocharger(`,
+  `supercharger(`, `twincharged(`, `sequential_turbo(`, `compound_turbo(`,
+  `nitrous(`, `water_meth(`, `e85_fuel(`, `twin_scroll:`,
+  `variable_geometry:`) are rejected by APPLY & TEST with
+  `LOCKED PART: <NAME> - BUY IT IN THE CAREER GARAGE` — v2.0.0.
+- **GUIDE panel** — 9 ready-made snippets that insert at the cursor (locked
+  ones refuse), with an ON/OFF toggle (saved) for a plain editor — v2.0.0.
+
 ## Demo engines & docs
 
 - **Demo engines 01–16** — 16 demos, **16 different engines** (rebuilt by

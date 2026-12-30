@@ -777,6 +777,24 @@ engine engine(
 
 The whole file is `assets/engines/turbo-mod-demos/10_bmw_m52_sequential.mr`.
 
+## What's new in v2.0.0 — main menu, career mode, in-game script editor
+
+- **Main menu** at startup: CREATIVE MODE (free sandbox) or CAREER MODE.
+- **Career mode**: stock Honda B18C5, $1500, the CAREER hub (`[Tab]`) with
+  10 upgrades to buy and 8 events that pay credits (dyno 200/350/500 hp,
+  0-60 in 6.0 s, 1/4 mile in 13.0 s, standing mile in 40 s, 0-300 km/h in
+  30 s, 60-0 in 40 m). Saved in `career.txt` next to `settings.cfg`.
+- **In-game script editor**: syntax highlighting, click-to-place cursor,
+  typing (auto-indent, Tab = 4 spaces, repeat), `[APPLY & TEST]`,
+  `[RESET]`, and a **GUIDE** panel (toggle) with ready-made snippets
+  (TURBOCHARGER, SUPERCHARGER, TWIN-SCROLL, VGT, TWINCHARGED, SEQUENTIAL,
+  COMPOUND, NITROUS, WATER-METH) that insert at the cursor.
+- **Locked parts**: `[APPLY & TEST]` rejects parts you have not bought:
+  `LOCKED PART: <NAME> - BUY IT IN THE CAREER GARAGE`.
+- In career mode the DEMOS screen is off; `[Tab]` adds the CAREER hub and
+  the editor; in the editor `[Esc]` goes back to the hub and the game
+  hotkeys are suspended while typing.
+
 ## What's new in v1.8.0 — live tuning, audio page, engine spec, new demos
 
 - **Live turbo pitch** — `[Z]` + wheel scales the turbo / supercharger whine

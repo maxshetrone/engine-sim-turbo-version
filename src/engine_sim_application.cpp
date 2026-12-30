@@ -44,7 +44,7 @@
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "1.8.0";
+std::string EngineSimApplication::s_buildVersion = "2.0.0";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -414,6 +414,9 @@ void EngineSimApplication::initialize() {
     if (m_savedDriverDistance >= 0) m_driverDistance = std::min(2, m_savedDriverDistance);
     if (m_savedDriverRollingKmh >= 0.0) m_driverRollingKmh = m_savedDriverRollingKmh;
 
+    // v2.0.0: the game starts on the main menu (CREATIVE / CAREER).
+    m_screen = ScreenMainMenu;
+
     // Restore the layout by name: a built-in preset or a custom
     // assets/layouts/*.layout file (found by scanning the folder, which is
     // just cheap text parsing).
@@ -508,20 +511,23 @@ void EngineSimApplication::process(float frame_dt) {
 #endif /* ATG_ENGINE_SIM_DISCORD_ENABLED */
 
     double speed = 1.0 / 1.0;
-    if (m_engine.IsKeyDown(ysKey::Code::N1)) {
-        speed = 1 / 10.0;
-    }
-    else if (m_engine.IsKeyDown(ysKey::Code::N2)) {
-        speed = 1 / 100.0;
-    }
-    else if (m_engine.IsKeyDown(ysKey::Code::N3)) {
-        speed = 1 / 200.0;
-    }
-    else if (m_engine.IsKeyDown(ysKey::Code::N4)) {
-        speed = 1 / 500.0;
-    }
-    else if (m_engine.IsKeyDown(ysKey::Code::N5)) {
-        speed = 1 / 1000.0;
+    // Slow-motion keys (1-5) are off in the script editor (digits type).
+    if (m_screen != ScreenEditor) {
+        if (m_engine.IsKeyDown(ysKey::Code::N1)) {
+            speed = 1 / 10.0;
+        }
+        else if (m_engine.IsKeyDown(ysKey::Code::N2)) {
+            speed = 1 / 100.0;
+        }
+        else if (m_engine.IsKeyDown(ysKey::Code::N3)) {
+            speed = 1 / 200.0;
+        }
+        else if (m_engine.IsKeyDown(ysKey::Code::N4)) {
+            speed = 1 / 500.0;
+        }
+        else if (m_engine.IsKeyDown(ysKey::Code::N5)) {
+            speed = 1 / 1000.0;
+        }
     }
 
     if (m_engine.IsKeyDown(ysKey::Code::F1)) {
@@ -669,10 +675,12 @@ void EngineSimApplication::run() {
 
         if (!m_engine.IsOpen()) break;
         if (m_engine.ProcessKeyDown(ysKey::Code::Escape)) {
-            break;
+            // In the script editor [Esc] goes back to the career hub.
+            if (m_screen == ScreenEditor) m_screen = ScreenCareer;
+            else break;
         }
 
-        if (m_engine.ProcessKeyDown(ysKey::Code::Return)) {
+        if (m_screen != ScreenEditor && m_engine.ProcessKeyDown(ysKey::Code::Return)) {
             m_audioSource->SetMode(ysAudioSource::Mode::Stop);
             if (loadScript()) {
                 m_infoCluster->setLogMessage("LOADED ENGINE: " + m_iceEngine->getName());
@@ -726,18 +734,62 @@ void EngineSimApplication::run() {
             loadDemoByIndex(index);
         }
 
-        if (m_engine.ProcessKeyDown(ysKey::Code::Tab)) {
-            // Screens: 0 = dash, 1 = engine view, 2 = engine + tach,
-            // 3 = keybinds, 4 = STYLE, 5 = DEMOS (the panels are also opened
-            // by the KEYBINDS / STYLE / DEMOS buttons on the dash),
-            // 6 = AUDIO (v1.8.0), 7 = ENGINE SPEC (v1.8.0).
-            m_screen++;
-            if (m_screen > 7) m_screen = 0;
-            if (m_screen == 4 && m_stylePanel != nullptr) refreshStyleLists();
-            if (m_screen == 5 && m_demoPanel != nullptr) scanDemos();
+        // v2.0.0: deferred main-menu / career / editor actions (a script load
+        // rebuilds the UI, including the panel that made the request).
+        if (m_requestedMode >= 0) {
+            const int mode = m_requestedMode;
+            m_requestedMode = -1;
+            if (mode == 0) enterCreativeMode();
+            else enterCareerMode();
         }
 
-        if (m_engine.ProcessKeyDown(ysKey::Code::F)) {
+        if (m_requestedScriptApply) {
+            m_requestedScriptApply = false;
+            std::string message;
+            const bool ok = careerApplyScript(m_requestedScriptText, &message);
+            // The script load rebuilt the UI: reopen the editor with the
+            // player's text and show the result.
+            if (m_editorPanel != nullptr) {
+                m_editorPanel->openText(m_requestedScriptText);
+                m_editorPanel->setResult(message, !ok);
+            }
+            m_screen = ScreenEditor;
+        }
+
+        if (m_requestedScriptReset) {
+            m_requestedScriptReset = false;
+            careerResetScript();
+            openEditor();
+            if (m_editorPanel != nullptr) {
+                m_editorPanel->setResult("SCRIPT RESET TO STOCK", false);
+            }
+        }
+
+        if (m_engine.ProcessKeyDown(ysKey::Code::Tab)
+            && m_screen != ScreenEditor && m_screen != ScreenMainMenu)
+        {
+            // Screens: 0 = dash, 1 = engine view, 2 = engine + tach,
+            // 3 = keybinds, 4 = STYLE, 5 = DEMOS, 6 = AUDIO, 7 = ENGINE SPEC.
+            // Career mode adds 9 = CAREER hub and 10 = SCRIPT EDITOR (and
+            // skips the DEMOS browser). [Tab] types spaces in the editor.
+            static const int kCreativeScreens[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
+            static const int kCareerScreens[] = { 0, 1, 2, 3, 4, 6, 7, 9, 10 };
+            const bool career = (m_gameMode == GameMode::Career);
+            const int *screens = career ? kCareerScreens : kCreativeScreens;
+            const int count = career ? 9 : 8;
+
+            int index = 0;
+            for (int i = 0; i < count; ++i) {
+                if (screens[i] == m_screen) { index = i; break; }
+            }
+            m_screen = screens[(index + 1) % count];
+
+            if (m_screen == 4 && m_stylePanel != nullptr) refreshStyleLists();
+            if (m_screen == 5 && m_demoPanel != nullptr) scanDemos();
+            if (m_screen == ScreenEditor) openEditor();
+        }
+
+        if (m_screen != ScreenEditor && m_engine.ProcessKeyDown(ysKey::Code::F)) {
             if (m_engine.GetGameWindow()->GetWindowStyle() != ysWindow::WindowStyle::Fullscreen) {
                 m_engine.GetGameWindow()->SetWindowStyle(ysWindow::WindowStyle::Fullscreen);
                 m_infoCluster->setLogMessage("Entered fullscreen mode");
@@ -754,7 +806,13 @@ void EngineSimApplication::run() {
 
         updateScreenSizeStability();
 
-        processEngineInput();
+        if (m_screen == ScreenEditor && m_editorPanel != nullptr) {
+            // The script editor owns the keyboard while it is open.
+            m_editorPanel->processInput(m_engine.GetFrameLength());
+        }
+        else if (m_screen <= 7) {
+            processEngineInput();
+        }
 
         // Persist changed settings (volume, audio trims, toggles, engine).
         if (m_settingsDirty) {
@@ -762,7 +820,7 @@ void EngineSimApplication::run() {
             saveSettings();
         }
 
-        if (m_engine.ProcessKeyDown(ysKey::Code::Insert) &&
+        if (m_screen != ScreenEditor && m_engine.ProcessKeyDown(ysKey::Code::Insert) &&
             m_engine.GetGameWindow()->IsActive()) {
             if (!isRecording() && readyToRecord()) {
                 startRecording();
@@ -1325,6 +1383,334 @@ void EngineSimApplication::getEngineSpec(std::vector<SpecRow> *rows) const {
     add("TURBO PITCH", buffer);
     snprintf(buffer, sizeof(buffer), "%.0f %%", m_boostTrim * 100.0);
     add("BOOST TRIM", buffer);
+}
+
+// -----------------------------------------------------------------------------
+// v2.0.0: career mode - upgrades, events, save file, script editor
+// -----------------------------------------------------------------------------
+
+namespace {
+
+struct CareerUpgradeDef {
+    const char *name;
+    const char *desc;
+    int cost;
+    unsigned int requires;
+};
+
+const CareerUpgradeDef CareerUpgrades[CareerUpCount] = {
+    { "TURBOCHARGER", "Unlocks turbocharger(...)", 1200, 0 },
+    { "SUPERCHARGER", "Unlocks supercharger(...)", 1400, 0 },
+    { "TWIN-SCROLL TURBO", "Unlocks twin_scroll: true", 900, 1u << CareerUpTurbo },
+    { "VGT TURBO", "Unlocks variable_geometry: true", 1200, 1u << CareerUpTurbo },
+    { "NITROUS", "Unlocks nitrous(...)", 1000, 0 },
+    { "WATER-METH", "Unlocks water_meth(...)", 800, 0 },
+    { "RACE FUELS", "Unlocks e85_fuel(), race_gas_fuel(), methanol_fuel()", 500, 0 },
+    { "TWINCHARGING", "Unlocks twincharged(...) (needs turbo + supercharger)", 2500,
+      (1u << CareerUpTurbo) | (1u << CareerUpSupercharger) },
+    { "SEQUENTIAL TURBOS", "Unlocks sequential_turbo(...)", 2000, 1u << CareerUpTurbo },
+    { "COMPOUND TURBOS", "Unlocks compound_turbo(...)", 2000, 1u << CareerUpTurbo }
+};
+
+struct CareerEventDef {
+    const char *name;
+    const char *desc;
+    int reward;
+};
+
+const CareerEventDef CareerEvents[] = {
+    { "FIRST BOOST", "Dyno pull: 200 hp or more", 800 },
+    { "QUICK LAUNCH", "0-60 mph in 6.0 s or less", 1000 },
+    { "QUARTER MASTER", "1/4 mile in 13.0 s or less", 1200 },
+    { "STOPPING POWER", "60-0 mph in 40 m or less", 600 },
+    { "SERIOUS POWER", "Dyno pull: 350 hp or more", 1500 },
+    { "MILE RUNNER", "Standing mile in 40.0 s or less", 1000 },
+    { "300 CLUB", "0-300 km/h in 30.0 s or less", 2000 },
+    { "FIVE HUNDRED", "Dyno pull: 500 hp or more", 3000 }
+};
+
+const int CareerEventCount = (int)(sizeof(CareerEvents) / sizeof(CareerEvents[0]));
+
+// The parts the editor rejects until their upgrade is bought: token found in
+// the script -> required upgrade.
+struct CareerLockDef {
+    const char *token;
+    int upgrade;
+};
+
+const CareerLockDef CareerLocks[] = {
+    { "turbocharger(", CareerUpTurbo },
+    { "supercharger(", CareerUpSupercharger },
+    { "twincharged(", CareerUpTwincharged },
+    { "sequential_turbo(", CareerUpSequential },
+    { "compound_turbo(", CareerUpCompound },
+    { "nitrous(", CareerUpNitrous },
+    { "water_meth(", CareerUpWaterMeth },
+    { "e85_fuel(", CareerUpFuels },
+    { "race_gas_fuel(", CareerUpFuels },
+    { "methanol_fuel(", CareerUpFuels },
+    { "twin_scroll:", CareerUpTwinScroll },
+    { "variable_geometry:", CareerUpVgt }
+};
+
+const int CareerLockCount = (int)(sizeof(CareerLocks) / sizeof(CareerLocks[0]));
+
+} // anonymous namespace
+
+std::string EngineSimApplication::getCareerSavePath() const {
+    std::string path = m_settingsPath;
+    const size_t slash = path.find_last_of("/\\");
+    const std::string dir = (slash == std::string::npos) ? "" : path.substr(0, slash + 1);
+    return dir + "career.txt";
+}
+
+void EngineSimApplication::loadCareer() {
+    m_careerCredits = 1500;
+    m_careerUpgrades = 0;
+    m_careerEventsDone = 0;
+    m_careerGuide = true;
+
+    std::ifstream file(getCareerSavePath());
+    if (!file.is_open()) return;
+
+    std::string line;
+    while (std::getline(file, line)) {
+        const size_t eq = line.find('=');
+        if (eq == std::string::npos) continue;
+        const std::string key = line.substr(0, eq);
+        const double value = std::atof(line.c_str() + eq + 1);
+        if (key == "credits") m_careerCredits = (int)value;
+        else if (key == "upgrades") m_careerUpgrades = (unsigned int)value;
+        else if (key == "events") m_careerEventsDone = (unsigned int)value;
+        else if (key == "guide") m_careerGuide = (value > 0.5);
+    }
+}
+
+void EngineSimApplication::saveCareer() {
+    std::ofstream file(getCareerSavePath(), std::ios::out);
+    if (!file.is_open()) return;
+    file << "# ES2D Turbo Version career save - safe to delete (resets the career)\n";
+    file << "credits=" << m_careerCredits << "\n";
+    file << "upgrades=" << m_careerUpgrades << "\n";
+    file << "events=" << m_careerEventsDone << "\n";
+    file << "guide=" << (m_careerGuide ? 1 : 0) << "\n";
+}
+
+int EngineSimApplication::getUpgradeCount() const { return CareerUpCount; }
+
+bool EngineSimApplication::isUpgradeAvailable(int index) const {
+    if (index < 0 || index >= CareerUpCount) return false;
+    const unsigned int req = CareerUpgrades[index].requires;
+    return (m_careerUpgrades & req) == req;
+}
+
+EngineSimApplication::CareerUpgradeInfo EngineSimApplication::getUpgradeInfo(int index) const {
+    CareerUpgradeInfo info;
+    if (index < 0 || index >= CareerUpCount) return info;
+    info.name = CareerUpgrades[index].name;
+    info.desc = CareerUpgrades[index].desc;
+    info.cost = CareerUpgrades[index].cost;
+    info.owned = isUpgradeOwned(index);
+    info.available = isUpgradeAvailable(index);
+    return info;
+}
+
+bool EngineSimApplication::buyUpgrade(int index) {
+    if (index < 0 || index >= CareerUpCount) return false;
+    if (isUpgradeOwned(index) || !isUpgradeAvailable(index)) return false;
+    if (m_careerCredits < CareerUpgrades[index].cost) return false;
+    m_careerCredits -= CareerUpgrades[index].cost;
+    m_careerUpgrades |= (1u << index);
+    saveCareer();
+    return true;
+}
+
+int EngineSimApplication::getCareerEventCount() const { return CareerEventCount; }
+
+EngineSimApplication::CareerEventInfo EngineSimApplication::getCareerEventInfo(int index) const {
+    CareerEventInfo info;
+    if (index < 0 || index >= CareerEventCount) return info;
+    info.name = CareerEvents[index].name;
+    info.desc = CareerEvents[index].desc;
+    info.reward = CareerEvents[index].reward;
+    info.done = (m_careerEventsDone & (1u << index)) != 0;
+    return info;
+}
+
+void EngineSimApplication::toggleCareerGuide() {
+    m_careerGuide = !m_careerGuide;
+    saveCareer();
+}
+
+void EngineSimApplication::careerCheckEvents() {
+    if (m_gameMode != GameMode::Career) return;
+
+    auto complete = [this](int index) {
+        const unsigned int bit = 1u << index;
+        if (m_careerEventsDone & bit) return;
+        m_careerEventsDone |= bit;
+        m_careerCredits += CareerEvents[index].reward;
+        saveCareer();
+        char buffer[128];
+        snprintf(buffer, sizeof(buffer), "EVENT COMPLETE: %s  +$%d",
+            CareerEvents[index].name, CareerEvents[index].reward);
+        if (m_infoCluster != nullptr) m_infoCluster->setLogMessage(buffer);
+    };
+
+    if (m_pbZeroSixty > 0.0 && m_pbZeroSixty <= 6.0) complete(1);
+    if (m_pbQuarterTime > 0.0 && m_pbQuarterTime <= 13.0) complete(2);
+    if (m_pbBraking > 0.0 && m_pbBraking <= 40.0) complete(3);
+    if (m_pbMileTime > 0.0 && m_pbMileTime <= 40.0) complete(5);
+    if (m_pbZero300 > 0.0 && m_pbZero300 <= 30.0) complete(6);
+    const double hp = m_dynoRun.peakPower / 745.7;
+    if (hp >= 200.0) complete(0);
+    if (hp >= 350.0) complete(4);
+    if (hp >= 500.0) complete(7);
+}
+
+void EngineSimApplication::enterCreativeMode() {
+    m_gameMode = GameMode::Creative;
+    m_screen = 0;
+    loadScript();   // the startup script (assets/main.mr)
+    if (m_infoCluster != nullptr) m_infoCluster->setLogMessage("CREATIVE MODE");
+}
+
+void EngineSimApplication::enterCareerMode() {
+    m_gameMode = GameMode::Career;
+    loadCareer();
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path assets = fs::path(m_assetPath);
+    const fs::path carPath = assets / "career" / "career_car.mr";
+    const fs::path stockPath = assets / "career" / "career_car_stock.mr";
+    if (!fs::exists(carPath, ec)) {
+        fs::create_directories(carPath.parent_path(), ec);
+        fs::copy_file(stockPath, carPath, fs::copy_options::overwrite_existing, ec);
+    }
+
+    loadEngineScriptFile(carPath.string());
+    m_screen = ScreenCareer;
+    if (m_infoCluster != nullptr) {
+        m_infoCluster->setLogMessage("CAREER MODE - BUY UPGRADES, EDIT THE SCRIPT, RUN EVENTS");
+    }
+}
+
+void EngineSimApplication::openMainMenu() {
+    m_screen = ScreenMainMenu;
+}
+
+std::string EngineSimApplication::getCareerScriptPath() const {
+    namespace fs = std::filesystem;
+    return (fs::path(m_assetPath) / "career" / "career_car.mr").string();
+}
+
+void EngineSimApplication::openEditor() {
+    namespace fs = std::filesystem;
+
+    std::string text;
+    {
+        std::ifstream in(getCareerScriptPath());
+        if (in.is_open()) {
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            text = ss.str();
+        }
+    }
+    if (text.empty()) {
+        // Fall back to the stock script.
+        std::ifstream stock((fs::path(m_assetPath) / "career" / "career_car_stock.mr").string());
+        if (stock.is_open()) {
+            std::ostringstream ss;
+            ss << stock.rdbuf();
+            text = ss.str();
+        }
+    }
+
+    if (m_editorPanel != nullptr) m_editorPanel->openText(text);
+    m_screen = ScreenEditor;
+}
+
+bool EngineSimApplication::careerValidateScript(const std::string &text, std::string *message) const {
+    // Strip line comments so commented-out parts do not count.
+    std::string code;
+    code.reserve(text.size());
+    bool inString = false;
+    for (size_t i = 0; i < text.size(); ++i) {
+        const char c = text[i];
+        if (c == '"') { inString = !inString; code += c; continue; }
+        if (!inString && c == '/' && i + 1 < text.size() && text[i + 1] == '/') {
+            while (i < text.size() && text[i] != '\n') ++i;
+            code += '\n';
+            continue;
+        }
+        code += c;
+    }
+
+    for (int i = 0; i < CareerLockCount; ++i) {
+        if (code.find(CareerLocks[i].token) == std::string::npos) continue;
+        const int upgrade = CareerLocks[i].upgrade;
+        if (isUpgradeOwned(upgrade)) continue;
+        if (message != nullptr) {
+            *message = std::string("LOCKED PART: ") + CareerUpgrades[upgrade].name
+                + " - BUY IT IN THE CAREER GARAGE";
+        }
+        return false;
+    }
+    return true;
+}
+
+bool EngineSimApplication::careerApplyScript(const std::string &text, std::string *message) {
+    std::string locked;
+    if (!careerValidateScript(text, &locked)) {
+        if (message != nullptr) *message = locked;
+        return false;
+    }
+
+    // Keep the previous working copy: restored if the new text fails to compile.
+    std::string previous;
+    {
+        std::ifstream in(getCareerScriptPath());
+        if (in.is_open()) {
+            std::ostringstream ss;
+            ss << in.rdbuf();
+            previous = ss.str();
+        }
+    }
+
+    // Save the working copy.
+    {
+        std::ofstream out(getCareerScriptPath(), std::ios::out | std::ios::binary);
+        if (!out.is_open()) {
+            if (message != nullptr) *message = "COULD NOT WRITE career_car.mr";
+            return false;
+        }
+        out << text;
+    }
+
+    if (!loadEngineScriptFile(getCareerScriptPath())) {
+        // Compile failed: put the previous script back (the engine keeps
+        // running it) and keep the player's text in the editor.
+        if (!previous.empty()) {
+            std::ofstream out(getCareerScriptPath(), std::ios::out | std::ios::binary);
+            if (out.is_open()) out << previous;
+        }
+        if (message != nullptr) *message = "COMPILE FAILED - SEE error_log.log";
+        return false;
+    }
+
+    careerCheckEvents();
+    if (message != nullptr) *message = "SCRIPT APPLIED - ENGINE LOADED";
+    return true;
+}
+
+void EngineSimApplication::careerResetScript() {
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path assets = fs::path(m_assetPath);
+    fs::copy_file(assets / "career" / "career_car_stock.mr",
+        assets / "career" / "career_car.mr", fs::copy_options::overwrite_existing, ec);
+    loadEngineScriptFile(getCareerScriptPath());
 }
 
 void EngineSimApplication::loadSettings() {
@@ -1919,6 +2305,8 @@ void EngineSimApplication::openStyleScreen() {
 }
 
 void EngineSimApplication::openDemoScreen() {
+    // Career mode has no demo browser (your car is the career script).
+    if (m_gameMode == GameMode::Career) return;
     scanDemos();
     m_screen = 5;
 }
@@ -1998,6 +2386,8 @@ void EngineSimApplication::scanDemos() {
 }
 
 bool EngineSimApplication::loadDemoByIndex(int index) {
+    if (m_gameMode == GameMode::Career) return false;
+
     scanDemos();
     if (index < 0 || index >= (int)m_demos.size()) return false;
 
@@ -2155,6 +2545,9 @@ void EngineSimApplication::drawUiImage(
 }
 
 void EngineSimApplication::cycleDemoEngine(int direction) {
+    // Career mode: your car is the career script, not the demo folder.
+    if (m_gameMode == GameMode::Career) return;
+
     namespace fs = std::filesystem;
     std::error_code ec;
 
@@ -2470,6 +2863,9 @@ void EngineSimApplication::updateDragTimer(double dt) {
             writeAccelReport();
         }
     }
+
+    // v2.0.0: the PBs above can complete career events.
+    careerCheckEvents();
 }
 
 void EngineSimApplication::updateBrakingTest(double dt, double speedMph) {
@@ -2529,6 +2925,9 @@ void EngineSimApplication::updateBrakingTest(double dt, double speedMph) {
 
         writeBrakingReport();
     }
+
+    // v2.0.0: a short braking test can complete a career event.
+    careerCheckEvents();
 }
 
 void EngineSimApplication::writeAccelReport() {
@@ -3350,6 +3749,9 @@ bool EngineSimApplication::loadEngineScriptFile(const std::string &scriptPath) {
     // v1.7.0: load this engine's personal bests (drag ghost).
     loadPersonalBests();
 
+    // v2.0.0: saved PBs can already have completed career events.
+    careerCheckEvents();
+
     return true;
 }
 
@@ -3569,6 +3971,9 @@ void EngineSimApplication::finishDynoRun() {
 
     m_infoCluster->setLogMessage(
         "DYNO RUN SAVED: " + outPath.filename().string());
+
+    // v2.0.0: dyno pulls can complete career events.
+    careerCheckEvents();
 }
 
 void EngineSimApplication::processEngineInput() {
@@ -4202,6 +4607,9 @@ void EngineSimApplication::renderScene() {
         m_demoPanel->setActive(false);
         m_audioPanel->setActive(false);
         m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
 
         // Per-element overrides: only custom layouts use them.
         for (int i = 0; i < (int)DashElement::Count; ++i) {
@@ -4390,6 +4798,9 @@ void EngineSimApplication::renderScene() {
         m_demoPanel->setActive(false);
         m_audioPanel->setActive(false);
         m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
     }
     else if (m_screen == 2) {
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
@@ -4421,6 +4832,9 @@ void EngineSimApplication::renderScene() {
         m_demoPanel->setActive(false);
         m_audioPanel->setActive(false);
         m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
     }
     else if (m_screen == 3) {
         // Keybinds screen: one page listing every key binding.
@@ -4446,6 +4860,9 @@ void EngineSimApplication::renderScene() {
         m_demoPanel->setActive(false);
         m_audioPanel->setActive(false);
         m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
 
         m_keybindsPanel->m_bounds = windowBounds;
         m_keybindsPanel->activate();
@@ -4475,6 +4892,9 @@ void EngineSimApplication::renderScene() {
         m_demoPanel->setActive(false);
         m_audioPanel->setActive(false);
         m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
 
         m_stylePanel->m_bounds = windowBounds;
         m_stylePanel->activate();
@@ -4504,6 +4924,9 @@ void EngineSimApplication::renderScene() {
         m_stylePanel->setActive(false);
         m_audioPanel->setActive(false);
         m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
 
         m_demoPanel->m_bounds = windowBounds;
         m_demoPanel->activate();
@@ -4534,6 +4957,9 @@ void EngineSimApplication::renderScene() {
         m_stylePanel->setActive(false);
         m_demoPanel->setActive(false);
         m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
 
         m_audioPanel->m_bounds = windowBounds;
         m_audioPanel->activate();
@@ -4563,10 +4989,109 @@ void EngineSimApplication::renderScene() {
         m_stylePanel->setActive(false);
         m_demoPanel->setActive(false);
         m_audioPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
 
         m_specPanel->m_bounds = windowBounds;
         m_specPanel->activate();
         m_specPanel->setActive(true);
+    }
+    else if (m_screen == 8) {
+        // MAIN MENU (v2.0.0): CREATIVE MODE or CAREER MODE.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
+        m_careerPanel->setActive(false);
+        m_editorPanel->setActive(false);
+
+        m_mainMenuPanel->m_bounds = windowBounds;
+        m_mainMenuPanel->activate();
+        m_mainMenuPanel->setActive(true);
+    }
+    else if (m_screen == 9) {
+        // CAREER hub (v2.0.0): credits, upgrades, events.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_editorPanel->setActive(false);
+
+        m_careerPanel->m_bounds = windowBounds;
+        m_careerPanel->activate();
+        m_careerPanel->setActive(true);
+    }
+    else if (m_screen == 10) {
+        // SCRIPT EDITOR (v2.0.0): the career car's script, with the guide.
+        Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
+        m_engineView->setDrawFrame(false);
+        m_engineView->setBounds(windowBounds);
+        m_engineView->setLocalPosition({ 0, 0 });
+
+        m_engineView->setVisible(false);
+        m_rightGaugeCluster->setVisible(false);
+        m_oscCluster->setVisible(false);
+        m_performanceCluster->setVisible(false);
+        m_loadSimulationCluster->setVisible(false);
+        m_mixerCluster->setVisible(false);
+        m_infoCluster->setVisible(false);
+        m_loadEngineButton->setActive(false);
+        m_keybindsButton->setActive(false);
+        m_importThemeButton->setActive(false);
+        m_importLayoutButton->setActive(false);
+        m_styleButton->setActive(false);
+        m_demoButton->setActive(false);
+        m_keybindsPanel->setActive(false);
+        m_stylePanel->setActive(false);
+        m_demoPanel->setActive(false);
+        m_audioPanel->setActive(false);
+        m_specPanel->setActive(false);
+        m_mainMenuPanel->setActive(false);
+        m_careerPanel->setActive(false);
+
+        m_editorPanel->m_bounds = windowBounds;
+        m_editorPanel->activate();
+        m_editorPanel->setActive(true);
     }
 
     const float cameraAspectRatio =
@@ -4630,6 +5155,9 @@ void EngineSimApplication::refreshUserInterface() {
     m_demoPanel = m_uiManager.getRoot()->addElement<DemoPanel>();
     m_audioPanel = m_uiManager.getRoot()->addElement<AudioPanel>();
     m_specPanel = m_uiManager.getRoot()->addElement<SpecPanel>();
+    m_mainMenuPanel = m_uiManager.getRoot()->addElement<MainMenuPanel>();
+    m_careerPanel = m_uiManager.getRoot()->addElement<CareerPanel>();
+    m_editorPanel = m_uiManager.getRoot()->addElement<EditorPanel>();
 
     m_infoCluster->setEngine(m_iceEngine);
     m_rightGaugeCluster->m_simulator = m_simulator;
