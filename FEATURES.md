@@ -226,6 +226,22 @@ notes of a version (including fixes and internal changes) see
   the dash buttons — v2.2.0.
 - **Bigger editor + guide fonts** — code 18 px, guide 13 / 15 px — v2.2.0.
 
+## v2.2.1 — fixes, SETTINGS menu, audio sliders, DPI awareness
+
+- **Editor Ctrl shortcuts work** — `ysKey::Code::Control` (what Raw Input
+  reports for Ctrl) is now checked alongside LeftControl / RightControl —
+  v2.2.1.
+- **SETTINGS button on the main menu** — the audio mixer rows + a
+  FULLSCREEN toggle; click outside to go back — v2.2.1.
+- **Audio bars are sliders** — click / drag a bar for any value; [-] / [+]
+  step by 1 % — v2.2.1.
+- **ENGINE BUILDER HIGHER / LOWER texts** rewritten to say what changes in
+  the engine (power band etc.) — v2.2.1.
+- **Per-monitor DPI awareness** (PMv2) — no more stretched / blurry UI on
+  monitors with Windows display scaling — v2.2.1.
+- **Esc closes the find bar** (not the editor); undo / find state resets on
+  script load; career missions force a standing start — v2.2.1.
+
 ## Career mode & script editor (v2.0.0)
 
 - **Main menu** — the game opens on CREATIVE MODE (free sandbox) / CAREER

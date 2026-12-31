@@ -429,6 +429,16 @@ void EditorPanel::openText(const std::string &text) {
     m_statusError = false;
     for (int i = 0; i < 256; ++i) m_keys[i] = KeyState();
 
+    // v2.2.0: a freshly loaded text starts with an empty undo history and no
+    // find bar open (undo must never step back into the previous file).
+    m_undoStack.clear();
+    m_redoStack.clear();
+    m_undoCoalesce = false;
+    m_findActive = false;
+    m_findQuery.clear();
+    m_selAnchor = -1;
+    clearCompletion();
+
     // Start the cursor at the "redline:" line inside the engine block - the
     // spot where new parts are added.
     const size_t pos = m_text.find("redline:");
@@ -788,8 +798,12 @@ void EditorPanel::processInput(float dt) {
     layout();
 
     const bool shift = engine->IsKeyDown(ysKey::Code::Shift);
+    // v2.2.1: the keyboard state comes from Raw Input, which reports Ctrl as
+    // the GENERIC VK_CONTROL -> ysKey::Code::Control (LeftControl /
+    // RightControl are never set). Check all three, or Ctrl+<key> never fires.
     const bool ctrl = engine->IsKeyDown(ysKey::Code::LeftControl)
-        || engine->IsKeyDown(ysKey::Code::RightControl);
+        || engine->IsKeyDown(ysKey::Code::RightControl)
+        || engine->IsKeyDown(ysKey::Code::Control);
 
     // v2.2.0: while the find bar is open the keyboard types into the query
     // (Enter = next match, Esc = close).

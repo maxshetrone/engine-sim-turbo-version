@@ -40,6 +40,10 @@ class EditorPanel : public UiElement {
         // the app's run loop instead of the game hotkeys).
         void processInput(float dt);
 
+        // v2.2.0: true while the Ctrl+F find bar is open (the app lets the
+        // editor consume [Esc] instead of leaving the editor).
+        bool isFindActive() const { return m_findActive; }
+
     protected:
         struct KeyState {
             bool wasDown = false;

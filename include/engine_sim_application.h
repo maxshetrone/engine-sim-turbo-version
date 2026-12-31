@@ -185,8 +185,11 @@ class EngineSimApplication {
         void closeDemoScreen() { m_screen = 0; }
 
         // --- v1.8.0: AUDIO mixer page (screen 6), ENGINE SPEC card (7) ------
-        void openAudioScreen() { m_screen = 6; }
+        void openAudioScreen() { if (m_audioPanel) m_audioPanel->setSettingsMode(false); m_screen = 6; }
         void closeAudioScreen() { m_screen = 0; }
+        // v2.2.0: the main-menu SETTINGS screen reuses the AUDIO panel (mixer
+        // rows + FULLSCREEN toggle); it returns to the main menu instead.
+        void openSettingsScreen() { if (m_audioPanel) m_audioPanel->setSettingsMode(true); m_screen = 6; }
         void openSpecScreen() { m_screen = 7; }
         void closeSpecScreen() { m_screen = 0; }
         // Audio mixer page rows 0..5: volume, convolution, high-frequency
@@ -194,6 +197,8 @@ class EngineSimApplication {
         // frequency. Row 6 (the leveler) is a read-only meter.
         static constexpr int AudioTrimRowCount = 6;
         void adjustAudioTrim(int row, int direction);
+        // v2.2.0: set a row straight from a normalized 0..1 value (slider drag).
+        void setAudioTrimNormalized(int row, double normalized);
         double getAudioTrimNormalized(int row) const;
         std::string getAudioTrimText(int row) const;
         double getAudioLevelerNormalized() const;
@@ -222,6 +227,7 @@ class EngineSimApplication {
         void enterScriptEditor();
         void openMainMenu();
         void openCareerHub() { m_screen = ScreenCareer; }
+        void closeSettingsScreen() { if (m_audioPanel) m_audioPanel->setSettingsMode(false); m_screen = ScreenMainMenu; }
         void closeCareerHub() { m_screen = 0; }
         void closeEditor() { m_screen = ScreenMainMenu; }
         void openBuilder();
@@ -634,6 +640,7 @@ class EngineSimApplication {
         unsigned int m_careerCarsOwned = 1;  // v2.2.0: bit per owned car
         int m_careerMission = -1;          // v2.2.0: mission the test driver runs
         int m_careerMissionPrevDistance = 0;
+        double m_careerMissionPrevRolling = 0.0;   // v2.2.0: rolling start saved/restored
         std::string getCareerSavePath() const;
         void loadCareer();
         void saveCareer();

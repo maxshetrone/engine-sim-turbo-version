@@ -87,7 +87,7 @@ static dbasic::Font *LoadEditorFont(
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "2.2.0";
+std::string EngineSimApplication::s_buildVersion = "2.2.1";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -722,8 +722,14 @@ void EngineSimApplication::run() {
 
         if (!m_engine.IsOpen()) break;
         if (m_engine.ProcessKeyDown(ysKey::Code::Escape)) {
-            // In the script editor [Esc] goes back to the main menu.
-            if (m_screen == ScreenEditor) m_screen = ScreenMainMenu;
+            // In the script editor [Esc] goes back to the main menu - unless
+            // the Ctrl+F find bar is open: then the editor gets the key and
+            // closes the find bar instead (see EditorPanel::processInput).
+            if (m_screen == ScreenEditor) {
+                if (m_editorPanel == nullptr || !m_editorPanel->isFindActive()) {
+                    m_screen = ScreenMainMenu;
+                }
+            }
             else break;
         }
 
@@ -1230,13 +1236,13 @@ void EngineSimApplication::adjustAudioTrim(int row, int direction) {
         m_simulator->synthesizer().getAudioParameters();
 
     switch (row) {
-        case 0: // volume
+        case 0: // volume (v2.2.0: 1 % steps)
             audioParams.volume = static_cast<float>(
-                clamp(audioParams.volume + direction * 0.05));
+                clamp(audioParams.volume + direction * 0.01));
             m_simulator->synthesizer().setAudioParameters(audioParams);
             break;
-        case 1: // convolution (exhaust reverb)
-            m_convolutionUser = clamp(m_convolutionUser + direction * 0.10, 0.0, 4.0);
+        case 1: // convolution (exhaust reverb; 0.01 steps)
+            m_convolutionUser = clamp(m_convolutionUser + direction * 0.01, 0.0, 4.0);
             applyConvolution();
             break;
         case 2: // high-frequency gain
@@ -1244,14 +1250,14 @@ void EngineSimApplication::adjustAudioTrim(int row, int direction) {
                 clamp(audioParams.dF_F_mix + direction * 0.001, 0.0, 0.01));
             m_simulator->synthesizer().setAudioParameters(audioParams);
             break;
-        case 3: // low-frequency noise
+        case 3: // low-frequency noise (1 % steps)
             audioParams.airNoise = static_cast<float>(
-                clamp(audioParams.airNoise + direction * 0.05));
+                clamp(audioParams.airNoise + direction * 0.01));
             m_simulator->synthesizer().setAudioParameters(audioParams);
             break;
-        case 4: // high-frequency noise
+        case 4: // high-frequency noise (1 % steps)
             audioParams.inputSampleNoise = static_cast<float>(
-                clamp(audioParams.inputSampleNoise + direction * 0.05));
+                clamp(audioParams.inputSampleNoise + direction * 0.01));
             m_simulator->synthesizer().setAudioParameters(audioParams);
             break;
         case 5: { // simulation frequency
@@ -1261,6 +1267,48 @@ void EngineSimApplication::adjustAudioTrim(int row, int direction) {
                 clamp(frequency, 400.0, 400000.0));
             break;
         }
+        default:
+            break;
+    }
+
+    m_settingsDirty = true;
+}
+
+// v2.2.0: the AUDIO bars are sliders now - clicking / dragging a bar sets the
+// value straight from its position (0..1, the same normalized scale the bar
+// is drawn in).
+void EngineSimApplication::setAudioTrimNormalized(int row, double normalized) {
+    if (m_simulator == nullptr || row < 0 || row >= AudioTrimRowCount) return;
+    normalized = clamp(normalized, 0.0, 1.0);
+
+    Synthesizer::AudioParameters audioParams =
+        m_simulator->synthesizer().getAudioParameters();
+
+    switch (row) {
+        case 0: // volume
+            audioParams.volume = static_cast<float>(normalized);
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 1: // convolution (0..4)
+            m_convolutionUser = normalized * 4.0;
+            applyConvolution();
+            break;
+        case 2: // high-frequency gain (0..0.01)
+            audioParams.dF_F_mix = static_cast<float>(normalized * 0.01);
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 3: // low-frequency noise
+            audioParams.airNoise = static_cast<float>(normalized);
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 4: // high-frequency noise
+            audioParams.inputSampleNoise = static_cast<float>(normalized);
+            m_simulator->synthesizer().setAudioParameters(audioParams);
+            break;
+        case 5: // simulation frequency (log scale, 400 .. 400000 Hz)
+            m_simulator->setSimulationFrequency(
+                clamp(400.0 * std::pow(1000.0, normalized), 400.0, 400000.0));
+            break;
         default:
             break;
     }
@@ -1741,6 +1789,10 @@ void EngineSimApplication::startCareerMission(int index) {
         }
         m_careerMissionPrevDistance = m_driverDistance;
         m_driverDistance = (event.type == 2) ? 2 : 0;
+        // v2.2.0: a mission is always a standing start - rolling runs do not
+        // set PBs (and the mission could never pass).
+        m_careerMissionPrevRolling = m_driverRollingKmh;
+        m_driverRollingKmh = 0.0;
         m_testDriver = true;
         m_testDriverState = 0;
         m_testDriverTimer = 0.0;
@@ -1756,6 +1808,7 @@ void EngineSimApplication::careerMissionFinished() {
 
     if (CareerEvents[index].type != 0) {
         m_driverDistance = m_careerMissionPrevDistance;
+        m_driverRollingKmh = m_careerMissionPrevRolling;
     }
 
     const unsigned int bit = 1u << index;
@@ -3554,6 +3607,7 @@ void EngineSimApplication::updateTestDriver(double dt) {
         if (m_careerMission >= 0) {
             if (CareerEvents[m_careerMission].type != 0) {
                 m_driverDistance = m_careerMissionPrevDistance;
+                m_driverRollingKmh = m_careerMissionPrevRolling;
             }
             m_careerMission = -1;
         }
@@ -4803,6 +4857,7 @@ void EngineSimApplication::processEngineInput() {
             if (m_careerMission >= 0) {
                 if (CareerEvents[m_careerMission].type != 0) {
                     m_driverDistance = m_careerMissionPrevDistance;
+                    m_driverRollingKmh = m_careerMissionPrevRolling;
                 }
                 m_careerMission = -1;
             }

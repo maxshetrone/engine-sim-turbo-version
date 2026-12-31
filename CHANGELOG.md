@@ -7,6 +7,42 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v2.2.1 — 2026-12-30 — Ctrl shortcuts fixed, SETTINGS menu, audio sliders, DPI awareness
+
+### Fixed
+- **The editor's Ctrl shortcuts actually fire now** — the keyboard state comes
+  from Raw Input, which reports Ctrl as the generic `VK_CONTROL` →
+  `ysKey::Code::Control`; the editor only checked `LeftControl` /
+  `RightControl` (never set), so Ctrl+Z / Ctrl+Y / Ctrl+F / Ctrl+D and the
+  older Ctrl+A / C / X / V did nothing. All three codes are checked now.
+- **Esc with the find bar open** closes the find bar instead of leaving the
+  editor (the app's Esc handler used to jump straight to the main menu).
+- **Find / undo state resets on load** — opening a script clears the undo
+  history and closes the find bar (undo could step back into the previous
+  file).
+- **Career missions ignore a rolling start** — `[N]` + wheel rolling starts
+  made the driver run a rolling launch (PBs are not counted for rolling
+  runs, so the mission could never pass). Missions now temporarily force a
+  standing start and restore the setting afterwards.
+- **Widescreen / sharp text on scaled monitors** — the app declared only
+  system DPI awareness, so a monitor running at 125–150 % Windows scaling
+  got the window bitmap-stretched (stretched / blurry UI). `main()` now
+  requests per-monitor DPI awareness v2 (falls back to system aware on
+  older Windows).
+
+### Added
+- **SETTINGS in the main menu** — a 4th main-menu button opens the settings
+  screen: the same audio mixer rows (volume, convolution, high-frequency
+  gain, low/high-frequency noise, simulation frequency) plus a **FULLSCREEN**
+  toggle. Click outside the rows to return to the main menu.
+- **Audio bars are sliders** — click or drag a bar to set any value; the
+  [-] / [+] boxes now step by 1 % (volume, low/high-frequency noise),
+  0.01 (convolution), 1.0 on the display scale (high-frequency gain) and
+  1.15× (simulation frequency).
+- **ENGINE BUILDER side panel** — rewritten HIGHER / LOWER texts: each one
+  now says what the change does to the engine (e.g. bore: "more torque and
+  power across the rev range, the mid-range grows the most").
+
 ## v2.2.0 — 2026-12-30 — career rework (missions run by the test driver), garage, editor QoL
 
 ### Added
