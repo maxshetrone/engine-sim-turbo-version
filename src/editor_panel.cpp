@@ -4,6 +4,7 @@
 #include "../include/ui_utilities.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -16,9 +17,15 @@
 
 namespace {
 
-const float kFontHeight = 16.0f;
-const float kLineHeight = 20.0f;
-const float kGutterWidth = 44.0f;
+// v2.2.0: the code text is bigger (was 16 / 20).
+const float kFontHeight = 18.0f;
+const float kLineHeight = 22.0f;
+const float kGutterWidth = 48.0f;
+
+// v2.2.0: the guide text is bigger too (was 11 / 12.5 with 14 px lines).
+const float kGuideHeadingFont = 15.0f;
+const float kGuideBodyFont = 13.0f;
+const float kGuideLineHeight = 17.0f;
 
 // The console font (Silkscreen) has narrow glyphs inside a wide advance; the
 // code area draws with RenderMonospaceText at this squeezed advance so the
@@ -268,7 +275,7 @@ void EditorPanel::wrapGuide() {
 
         const int firstLine = (int)m_guideLines.size();
         const std::string heading = text;
-        const float fontH = (style == 1) ? 12.5f : 11.0f;
+        const float fontH = (style == 1) ? kGuideHeadingFont : kGuideBodyFont;
         std::string line, word;
         auto flushLine = [&]() {
             if (!line.empty()) {
@@ -476,8 +483,127 @@ void EditorPanel::ensureCursorVisible() {
     if (m_scrollLine > lineCount() - 1) m_scrollLine = lineCount() - 1;
 }
 
+// --- v2.2.0: undo / redo ---------------------------------------------------
+
+void EditorPanel::pushUndo(bool coalesce) {
+    // A run of single typed characters is one undo step.
+    if (coalesce && m_undoCoalesce && !m_undoStack.empty()) return;
+    m_undoCoalesce = coalesce;
+    m_undoStack.push_back({ m_text, m_cursor });
+    if (m_undoStack.size() > 200) m_undoStack.erase(m_undoStack.begin());
+    m_redoStack.clear();
+}
+
+void EditorPanel::undo() {
+    if (m_undoStack.empty()) {
+        setStatus("NOTHING TO UNDO", false);
+        return;
+    }
+    m_redoStack.push_back({ m_text, m_cursor });
+    const UndoState s = m_undoStack.back();
+    m_undoStack.pop_back();
+    m_text = s.text;
+    m_cursor = s.cursor;
+    if (m_cursor > (int)m_text.size()) m_cursor = (int)m_text.size();
+    m_selAnchor = -1;
+    m_dirty = true;
+    m_cursorMoved = true;
+    m_undoCoalesce = false;
+    clearCompletion();
+    setStatus("UNDO", false);
+}
+
+void EditorPanel::redo() {
+    if (m_redoStack.empty()) {
+        setStatus("NOTHING TO REDO", false);
+        return;
+    }
+    m_undoStack.push_back({ m_text, m_cursor });
+    const UndoState s = m_redoStack.back();
+    m_redoStack.pop_back();
+    m_text = s.text;
+    m_cursor = s.cursor;
+    if (m_cursor > (int)m_text.size()) m_cursor = (int)m_text.size();
+    m_selAnchor = -1;
+    m_dirty = true;
+    m_cursorMoved = true;
+    m_undoCoalesce = false;
+    clearCompletion();
+    setStatus("REDO", false);
+}
+
+void EditorPanel::duplicateLine() {
+    const int line = lineOf(m_cursor);
+    const int ls = lineStart(line);
+    const int le = lineEnd(line);
+    const int col = m_cursor - ls;
+    const std::string copy = "\n" + m_text.substr((size_t)ls, (size_t)(le - ls));
+
+    pushUndo(false);
+    m_text.insert((size_t)le, copy);
+    m_cursor = le + 1 + col;
+    m_dirty = true;
+    m_cursorMoved = true;
+    clearCompletion();
+    setStatus("LINE DUPLICATED", false);
+}
+
+// --- v2.2.0: find (Ctrl+F) -------------------------------------------------
+
+void EditorPanel::openFind() {
+    m_findActive = true;
+    m_findQuery.clear();
+    m_findOrigin = m_cursor;
+    clearSelection();
+    clearCompletion();
+    setStatus("FIND: TYPE TO SEARCH - ENTER = NEXT MATCH, ESC = CLOSE", false);
+}
+
+void EditorPanel::findNext() {
+    if (m_findQuery.empty()) return;
+
+    const int n = (int)m_text.size();
+    const int qn = (int)m_findQuery.size();
+    if (qn > n) return;
+
+    auto matchesAt = [this, qn](int at) {
+        for (int j = 0; j < qn; ++j) {
+            const char a = (char)tolower((unsigned char)m_text[(size_t)(at + j)]);
+            const char b = (char)tolower((unsigned char)m_findQuery[(size_t)j]);
+            if (a != b) return false;
+        }
+        return true;
+    };
+
+    int from = hasSelection() ? selectionMax() : m_cursor;
+    if (from >= n - qn + 1) from = 0;   // wrap around
+
+    int found = -1;
+    for (int pass = 0; pass < 2 && found < 0; ++pass) {
+        const int lo = (pass == 0) ? from : 0;
+        const int hi = (pass == 0) ? (n - qn) : (from - 1);
+        for (int i = lo; i <= hi; ++i) {
+            if (matchesAt(i)) { found = i; break; }
+        }
+    }
+
+    if (found < 0) {
+        clearSelection();
+        setStatus("NOT FOUND: " + m_findQuery + " - ESC = CLOSE", true);
+        return;
+    }
+
+    m_selAnchor = found;
+    m_cursor = found + qn;
+    m_cursorMoved = true;
+    char msg[256];
+    snprintf(msg, sizeof(msg), "FIND: %s  - ENTER = NEXT, ESC = CLOSE", m_findQuery.c_str());
+    setStatus(msg, false);
+}
+
 void EditorPanel::insertText(const std::string &text) {
-    if (hasSelection()) deleteSelection();
+    if (hasSelection()) deleteSelection();   // pushes its own undo state
+    else pushUndo(text.size() == 1 && text[0] != '\n');
     m_text.insert((size_t)m_cursor, text);
     m_cursor += (int)text.size();
     m_dirty = true;
@@ -521,6 +647,7 @@ void EditorPanel::moveEnd() {
 
 void EditorPanel::deleteSelection() {
     if (!hasSelection()) return;
+    pushUndo(false);
     const int a = selectionMin();
     const int b = selectionMax();
     m_text.erase((size_t)a, (size_t)(b - a));
@@ -595,6 +722,7 @@ void EditorPanel::completeWord() {
     }
 
     const std::string pick = candidates[index];
+    pushUndo(false);
     m_text.erase((size_t)start, (size_t)(m_cursor - start));
     m_text.insert((size_t)start, pick);
     m_cursor = start + (int)pick.size();
@@ -663,7 +791,71 @@ void EditorPanel::processInput(float dt) {
     const bool ctrl = engine->IsKeyDown(ysKey::Code::LeftControl)
         || engine->IsKeyDown(ysKey::Code::RightControl);
 
-    // --- Ctrl shortcuts: select all / copy / cut / paste ----------------------
+    // v2.2.0: while the find bar is open the keyboard types into the query
+    // (Enter = next match, Esc = close).
+    if (m_findActive) {
+        const bool esc = keyRepeat((int)ysKey::Code::Escape,
+            engine->IsKeyDown(ysKey::Code::Escape), dt);
+        const bool enter = keyRepeat((int)ysKey::Code::Return,
+            engine->IsKeyDown(ysKey::Code::Return), dt);
+        if (esc) {
+            m_findActive = false;
+            clearSelection();
+            setStatus("FIND CLOSED", false);
+        }
+        else if (enter) {
+            findNext();
+        }
+        else {
+            const std::string before = m_findQuery;
+            if (keyRepeat((int)ysKey::Code::Back, engine->IsKeyDown(ysKey::Code::Back), dt)
+                && !m_findQuery.empty())
+            {
+                m_findQuery.pop_back();
+            }
+            for (int i = 0; i < 26; ++i) {
+                const int code = (int)ysKey::Code::A + i;
+                if (keyRepeat(code, engine->IsKeyDown((ysKey::Code)code), dt)) {
+                    m_findQuery += (char)((shift ? 'A' : 'a') + i);
+                }
+            }
+            struct FindKey { ysKey::Code code; char plain; char shifted; };
+            static const FindKey kFindKeys[] = {
+                { ysKey::Code::N0, '0', ')' }, { ysKey::Code::N1, '1', '!' },
+                { ysKey::Code::N2, '2', '@' }, { ysKey::Code::N3, '3', '#' },
+                { ysKey::Code::N4, '4', '$' }, { ysKey::Code::N5, '5', '%' },
+                { ysKey::Code::N6, '6', '^' }, { ysKey::Code::N7, '7', '&' },
+                { ysKey::Code::N8, '8', '*' }, { ysKey::Code::N9, '9', '(' },
+                { ysKey::Code::Space, ' ', ' ' },
+                { ysKey::Code::OEM_Comma, ',', '<' },
+                { ysKey::Code::OEM_Period, '.', '>' },
+                { ysKey::Code::OEM_Minus, '-', '_' },
+                { ysKey::Code::OEM_Plus, '=', '+' },
+                { ysKey::Code::OEM_1, ';', ':' },
+                { ysKey::Code::OEM_2, '/', '?' },
+                { ysKey::Code::OEM_4, '[', '{' },
+                { ysKey::Code::OEM_6, ']', '}' }
+            };
+            for (const FindKey &k : kFindKeys) {
+                if (keyRepeat((int)k.code, engine->IsKeyDown(k.code), dt)) {
+                    m_findQuery += (shift ? k.shifted : k.plain);
+                }
+            }
+            if (m_findQuery != before) {
+                clearSelection();
+                m_cursor = m_findOrigin;
+                findNext();
+            }
+        }
+
+        if (m_cursorMoved) {
+            ensureCursorVisible();
+            m_cursorMoved = false;
+        }
+        return;
+    }
+
+    // --- Ctrl shortcuts: select all / copy / cut / paste / undo / find --------
     if (ctrl) {
         if (keyRepeat((int)ysKey::Code::A, engine->IsKeyDown(ysKey::Code::A), dt)) {
             m_selAnchor = 0;
@@ -674,12 +866,22 @@ void EditorPanel::processInput(float dt) {
         if (keyRepeat((int)ysKey::Code::C, engine->IsKeyDown(ysKey::Code::C), dt)) copySelection(false);
         if (keyRepeat((int)ysKey::Code::X, engine->IsKeyDown(ysKey::Code::X), dt)) copySelection(true);
         if (keyRepeat((int)ysKey::Code::V, engine->IsKeyDown(ysKey::Code::V), dt)) pasteClipboard();
+
+        // v2.2.0: undo / redo (Shift+Z = redo), find, duplicate line.
+        if (keyRepeat((int)ysKey::Code::Z, engine->IsKeyDown(ysKey::Code::Z), dt)) {
+            if (shift) redo();
+            else undo();
+        }
+        if (keyRepeat((int)ysKey::Code::Y, engine->IsKeyDown(ysKey::Code::Y), dt)) redo();
+        if (keyRepeat((int)ysKey::Code::F, engine->IsKeyDown(ysKey::Code::F), dt)) openFind();
+        if (keyRepeat((int)ysKey::Code::D, engine->IsKeyDown(ysKey::Code::D), dt)) duplicateLine();
     }
 
     // --- Editing / navigation keys ------------------------------------------
     if (keyRepeat((int)ysKey::Code::Back, engine->IsKeyDown(ysKey::Code::Back), dt)) {
         if (hasSelection()) deleteSelection();
         else if (m_cursor > 0) {
+            pushUndo(false);
             m_text.erase((size_t)m_cursor - 1, 1);
             --m_cursor;
             m_dirty = true;
@@ -690,6 +892,7 @@ void EditorPanel::processInput(float dt) {
     if (keyRepeat((int)ysKey::Code::Delete, engine->IsKeyDown(ysKey::Code::Delete), dt)) {
         if (hasSelection()) deleteSelection();
         else if (m_cursor < (int)m_text.size()) {
+            pushUndo(false);
             m_text.erase((size_t)m_cursor, 1);
             m_dirty = true;
             m_cursorMoved = true;
@@ -733,12 +936,34 @@ void EditorPanel::processInput(float dt) {
 
     // --- Printable characters (not while Ctrl is held) ------------------------
     if (!ctrl) {
+        // v2.2.0: auto-close brackets and quotes, and skip over a closing
+        // bracket that is already right after the caret.
+        auto typeChar = [this](char c) {
+            const char close = (c == '(') ? ')' : (c == '[') ? ']'
+                : (c == '{') ? '}' : (c == '"') ? '"' : '\0';
+            if (close != '\0') {
+                insertText(std::string(1, c) + close);
+                --m_cursor;          // caret between the pair
+                m_cursorMoved = true;
+                return;
+            }
+            if ((c == ')' || c == ']' || c == '}' || c == '"')
+                && m_cursor < (int)m_text.size() && m_text[(size_t)m_cursor] == c)
+            {
+                ++m_cursor;          // step over the closing character
+                m_cursorMoved = true;
+                clearCompletion();
+                return;
+            }
+            insertText(std::string(1, c));
+        };
+
         for (int i = 0; i < 26; ++i) {
             const int code = (int)ysKey::Code::A + i;
             if (keyRepeat(code, engine->IsKeyDown((ysKey::Code)code), dt)) {
                 char c = (char)('a' + i);
                 if (shift) c = (char)('A' + i);
-                insertText(std::string(1, c));
+                typeChar(c);
             }
         }
 
@@ -767,7 +992,7 @@ void EditorPanel::processInput(float dt) {
         };
         for (const CharKey &k : kCharKeys) {
             if (keyRepeat((int)k.code, engine->IsKeyDown(k.code), dt)) {
-                insertText(std::string(1, shift ? k.shifted : k.plain));
+                typeChar(shift ? k.shifted : k.plain);
             }
         }
     }
@@ -952,7 +1177,7 @@ void EditorPanel::render() {
             wrapGuide();
         }
 
-        const float lineH = 14.0f;
+        const float lineH = kGuideLineHeight;
         const int vis = (int)(body.height() / lineH);
         if (m_guideScroll > (int)m_guideLines.size() - vis) m_guideScroll = (int)m_guideLines.size() - vis;
         if (m_guideScroll < 0) m_guideScroll = 0;
@@ -967,17 +1192,17 @@ void EditorPanel::render() {
             if (m_guideStyles[idx] == 1) {
                 m_app->getTextRenderer()->SetColor(
                     ysColor::linearToSrgb(m_app->getHightlight1Color()));
-                drawAlignedText(m_guideLines[idx], lb, 12.5f, Bounds::lm, Bounds::lm);
+                drawAlignedText(m_guideLines[idx], lb, kGuideHeadingFont, Bounds::lm, Bounds::lm);
                 m_app->getTextRenderer()->SetColor(
                     ysColor::linearToSrgb(m_app->getForegroundColor()));
             }
             else if (m_guideStyles[idx] == 2) {
-                drawAlignedText(m_guideLines[idx], lb, 11.0f, Bounds::lm, Bounds::lm);
+                drawAlignedText(m_guideLines[idx], lb, kGuideBodyFont, Bounds::lm, Bounds::lm);
             }
             else {
                 m_app->getTextRenderer()->SetColor(ysColor::linearToSrgb(
                     mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.85f)));
-                drawAlignedText(m_guideLines[idx], lb, 11.0f, Bounds::lm, Bounds::lm);
+                drawAlignedText(m_guideLines[idx], lb, kGuideBodyFont, Bounds::lm, Bounds::lm);
                 m_app->getTextRenderer()->SetColor(
                     ysColor::linearToSrgb(m_app->getForegroundColor()));
             }
@@ -988,7 +1213,16 @@ void EditorPanel::render() {
     {
         const Bounds inner = m_bounds.inset(14.0f);
         const Bounds statusBar = inner.verticalSplit(0.06f, 0.115f);
-        if (!m_status.empty()) {
+        if (m_findActive) {
+            // v2.2.0: the find bar replaces the status line while it is open.
+            m_app->getTextRenderer()->SetColor(
+                ysColor::linearToSrgb(m_app->getHightlight1Color()));
+            drawCenteredText("FIND: " + m_findQuery + "_", statusBar,
+                statusBar.height() * 0.55f, Bounds::center);
+            m_app->getTextRenderer()->SetColor(
+                ysColor::linearToSrgb(m_app->getForegroundColor()));
+        }
+        else if (!m_status.empty()) {
             if (m_statusError) {
                 m_app->getTextRenderer()->SetColor(ysColor::linearToSrgb(m_app->getRed()));
             }

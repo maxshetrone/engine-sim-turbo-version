@@ -206,6 +206,26 @@ notes of a version (including fixes and internal changes) see
 - **Guide sections + drag scroll** — `[<] SECTION [>]` in the guide header
   jumps between sections; drag inside the guide scrolls it ~4x fast — v2.1.1.
 
+## Career 2.0, garage & editor QoL (v2.2.0)
+
+- **Missions run by the TEST DRIVER** — a `RUN` button on every mission row:
+  dyno missions get an automatic dyno pull (the driver cranks the engine,
+  engages the dynamometer and holds full throttle to the redline), the accel
+  missions run the 1/4 mile / standing mile driver flow. Repeating a finished
+  mission pays reward / 5 (min $50) — v2.2.0.
+- **GARAGE — second car** — `HONDA B20 [STROKER, I4]` for $12,000: own stock
+  script, own script copy, own tune values (`tune.c2.<id>`) and builder
+  defaults; click to buy / switch — v2.2.0.
+- **Editor QoL** — undo / redo (`Ctrl+Z` / `Ctrl+Y` / `Ctrl+Shift+Z`), find
+  bar (`Ctrl+F`: type, Enter = next, Esc = close), duplicate line (`Ctrl+D`),
+  auto-close brackets and quotes — v2.2.0.
+- **MAIN MENU button on every screen** (dash, engine view, engine + tach,
+  keybinds, style, demos, audio, engine spec) and **dash quick buttons**
+  (AUDIO, ENGINE SPEC, CAREER HUB in career) — v2.2.0.
+- **[Tab] toggles dash <-> engine view only** — the other pages are behind
+  the dash buttons — v2.2.0.
+- **Bigger editor + guide fonts** — code 18 px, guide 13 / 15 px — v2.2.0.
+
 ## Career mode & script editor (v2.0.0)
 
 - **Main menu** — the game opens on CREATIVE MODE (free sandbox) / CAREER

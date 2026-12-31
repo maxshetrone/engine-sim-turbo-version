@@ -87,7 +87,7 @@ static dbasic::Font *LoadEditorFont(
 // Engine Simulator 0.1.12a by AngeTheGreat. Bump this for every release -
 // it shows up in the window title, the BUILD line and Discord, and
 // tools/make-release.ps1 uses it for the release zip name.
-std::string EngineSimApplication::s_buildVersion = "2.1.1";
+std::string EngineSimApplication::s_buildVersion = "2.2.0";
 
 // -----------------------------------------------------------------------------
 // Built-in themes (mirror assets/themes/*.mr) - cycled in the app with [F4]
@@ -810,6 +810,17 @@ void EngineSimApplication::run() {
             }
         }
 
+        // v2.2.0: switch cars from the garage (the script load rebuilds the UI).
+        if (m_requestedCareerCar >= 0) {
+            const int car = m_requestedCareerCar;
+            m_requestedCareerCar = -1;
+            selectCareerCar(car);
+            m_screen = ScreenCareer;
+            if (m_infoCluster != nullptr) {
+                m_infoCluster->setLogMessage("CAR: " + getCareerCarName());
+            }
+        }
+
         // SCRIPT EDITOR (sandbox, from the main menu): free edit, no validation.
         if (m_requestedEditorApply) {
             m_requestedEditorApply = false;
@@ -833,15 +844,13 @@ void EngineSimApplication::run() {
         if (m_engine.ProcessKeyDown(ysKey::Code::Tab)
             && m_screen != ScreenEditor && m_screen != ScreenMainMenu)
         {
-            // Screens: 0 = dash, 1 = engine view, 2 = engine + tach,
-            // 3 = keybinds, 4 = STYLE, 5 = DEMOS, 6 = AUDIO, 7 = ENGINE SPEC.
-            // Career mode adds 9 = CAREER hub and 11 = ENGINE BUILDER (and
-            // skips the DEMOS browser). [Tab] types spaces in the editor.
-            static const int kCreativeScreens[] = { 0, 1, 2, 3, 4, 5, 6, 7 };
-            static const int kCareerScreens[] = { 0, 1, 2, 3, 4, 6, 7, 9, 11 };
-            const bool career = (m_gameMode == GameMode::Career);
-            const int *screens = career ? kCareerScreens : kCreativeScreens;
-            const int count = career ? 9 : 8;
+            // v2.2.0: [Tab] only toggles the dash (0) and the engine view (1).
+            // Every other page is opened from a dash button: AUDIO, ENGINE
+            // SPEC, KEYBINDS, STYLE, DEMOS and CAREER HUB (career only).
+            // [Tab] types spaces in the editor.
+            static const int kTabScreens[] = { 0, 1 };
+            const int *screens = kTabScreens;
+            const int count = 2;
 
             int index = 0;
             for (int i = 0; i < count; ++i) {
@@ -851,7 +860,6 @@ void EngineSimApplication::run() {
 
             if (m_screen == 4 && m_stylePanel != nullptr) refreshStyleLists();
             if (m_screen == 5 && m_demoPanel != nullptr) scanDemos();
-            if (m_screen == ScreenEditor) openEditor();
         }
 
         if (m_screen != ScreenEditor && m_engine.ProcessKeyDown(ysKey::Code::F)) {
@@ -1481,20 +1489,43 @@ struct CareerEventDef {
     const char *name;
     const char *desc;
     int reward;
+    int type;   // v2.2.0: 0 = dyno pull, 1 = 1/4 mile test-driver run, 2 = 1 mile run
 };
 
 const CareerEventDef CareerEvents[] = {
-    { "FIRST BOOST", "Dyno pull: 200 hp or more", 800 },
-    { "QUICK LAUNCH", "0-60 mph in 6.0 s or less", 1000 },
-    { "QUARTER MASTER", "1/4 mile in 13.0 s or less", 1200 },
-    { "STOPPING POWER", "60-0 mph in 40 m or less", 600 },
-    { "SERIOUS POWER", "Dyno pull: 350 hp or more", 1500 },
-    { "MILE RUNNER", "Standing mile in 40.0 s or less", 1000 },
-    { "300 CLUB", "0-300 km/h in 30.0 s or less", 2000 },
-    { "FIVE HUNDRED", "Dyno pull: 500 hp or more", 3000 }
+    { "FIRST BOOST", "Dyno pull: 200 hp or more", 800, 0 },
+    { "QUICK LAUNCH", "0-60 mph in 6.0 s or less", 1000, 1 },
+    { "QUARTER MASTER", "1/4 mile in 13.0 s or less", 1200, 1 },
+    { "STOPPING POWER", "60-0 mph in 40 m or less", 600, 1 },
+    { "SERIOUS POWER", "Dyno pull: 350 hp or more", 1500, 0 },
+    { "MILE RUNNER", "Standing mile in 40.0 s or less", 1000, 2 },
+    { "300 CLUB", "0-300 km/h in 30.0 s or less", 2000, 2 },
+    { "FIVE HUNDRED", "Dyno pull: 500 hp or more", 3000, 0 }
 };
 
 const int CareerEventCount = (int)(sizeof(CareerEvents) / sizeof(CareerEvents[0]));
+
+// v2.2.0: a finished mission pays this fraction of the reward again when the
+// event is already done (so the test driver can grind for the next upgrade /
+// the second car).
+const int CareerRepeatDivisor = 5;
+
+// v2.2.0: the garage. CAR 2 is bought with credits; it has its own stock
+// script (same template, different engine + car), its own tune values
+// (career.txt keys prefixed "c2.") and its own builder defaults.
+struct CareerCarDef {
+    const char *name;
+    int price;
+    const char *stockFile;
+    const char *carFile;
+};
+
+const CareerCarDef CareerCars[] = {
+    { "HONDA B18C5 [VTEC, I4]", 0, "career_car_stock.mr", "career_car.mr" },
+    { "HONDA B20 [STROKER, I4]", 12000, "career_car2_stock.mr", "career_car2.mr" }
+};
+
+const int CareerCarCount = (int)(sizeof(CareerCars) / sizeof(CareerCars[0]));
 
 // The parts the editor rejects until their upgrade is bought: token found in
 // the script -> required upgrade.
@@ -1534,6 +1565,8 @@ void EngineSimApplication::loadCareer() {
     m_careerUpgrades = 0;
     m_careerEventsDone = 0;
     m_careerGuide = true;
+    m_careerCar = 0;
+    m_careerCarsOwned = 1;
     m_careerTune.clear();
 
     std::ifstream file(getCareerSavePath());
@@ -1549,8 +1582,14 @@ void EngineSimApplication::loadCareer() {
         else if (key == "upgrades") m_careerUpgrades = (unsigned int)value;
         else if (key == "events") m_careerEventsDone = (unsigned int)value;
         else if (key == "guide") m_careerGuide = (value > 0.5);
+        else if (key == "car") m_careerCar = (int)value;
+        else if (key == "cars") m_careerCarsOwned = (unsigned int)value;
         else if (key.compare(0, 5, "tune.") == 0) m_careerTune[key.substr(5)] = (float)value;
     }
+
+    // v2.2.0: the current car has to be a valid, owned car.
+    if (m_careerCar < 0 || m_careerCar >= CareerCarCount) m_careerCar = 0;
+    if ((m_careerCarsOwned & (1u << m_careerCar)) == 0) m_careerCar = 0;
 }
 
 void EngineSimApplication::saveCareer() {
@@ -1561,6 +1600,8 @@ void EngineSimApplication::saveCareer() {
     file << "upgrades=" << m_careerUpgrades << "\n";
     file << "events=" << m_careerEventsDone << "\n";
     file << "guide=" << (m_careerGuide ? 1 : 0) << "\n";
+    file << "car=" << m_careerCar << "\n";
+    file << "cars=" << m_careerCarsOwned << "\n";
     for (const auto &entry : m_careerTune) {
         file << "tune." << entry.first << "=" << entry.second << "\n";
     }
@@ -1577,7 +1618,13 @@ void EngineSimApplication::setCareerTune(const std::string &id, float value) {
 }
 
 void EngineSimApplication::resetCareerTune() {
-    m_careerTune.clear();
+    // v2.2.0: only the current car's values (CAR 2's keys are prefixed "c2.").
+    for (auto it = m_careerTune.begin(); it != m_careerTune.end(); ) {
+        const bool car2Key = it->first.rfind("c2.", 0) == 0;
+        const bool mine = (m_careerCar == 0) ? !car2Key : car2Key;
+        if (mine) it = m_careerTune.erase(it);
+        else ++it;
+    }
     saveCareer();
 }
 
@@ -1627,12 +1674,27 @@ void EngineSimApplication::toggleCareerGuide() {
     saveCareer();
 }
 
+bool EngineSimApplication::careerEventQualified(int index) const {
+    switch (index) {
+        case 0: return (m_dynoRun.peakPower / 745.7) >= 200.0;
+        case 1: return m_pbZeroSixty > 0.0 && m_pbZeroSixty <= 6.0;
+        case 2: return m_pbQuarterTime > 0.0 && m_pbQuarterTime <= 13.0;
+        case 3: return m_pbBraking > 0.0 && m_pbBraking <= 40.0;
+        case 4: return (m_dynoRun.peakPower / 745.7) >= 350.0;
+        case 5: return m_pbMileTime > 0.0 && m_pbMileTime <= 40.0;
+        case 6: return m_pbZero300 > 0.0 && m_pbZero300 <= 30.0;
+        case 7: return (m_dynoRun.peakPower / 745.7) >= 500.0;
+        default: return false;
+    }
+}
+
 void EngineSimApplication::careerCheckEvents() {
     if (m_gameMode != GameMode::Career) return;
 
-    auto complete = [this](int index) {
+    for (int index = 0; index < CareerEventCount; ++index) {
+        if (!careerEventQualified(index)) continue;
         const unsigned int bit = 1u << index;
-        if (m_careerEventsDone & bit) return;
+        if (m_careerEventsDone & bit) continue;
         m_careerEventsDone |= bit;
         m_careerCredits += CareerEvents[index].reward;
         saveCareer();
@@ -1640,17 +1702,143 @@ void EngineSimApplication::careerCheckEvents() {
         snprintf(buffer, sizeof(buffer), "EVENT COMPLETE: %s  +$%d",
             CareerEvents[index].name, CareerEvents[index].reward);
         if (m_infoCluster != nullptr) m_infoCluster->setLogMessage(buffer);
-    };
+    }
+}
 
-    if (m_pbZeroSixty > 0.0 && m_pbZeroSixty <= 6.0) complete(1);
-    if (m_pbQuarterTime > 0.0 && m_pbQuarterTime <= 13.0) complete(2);
-    if (m_pbBraking > 0.0 && m_pbBraking <= 40.0) complete(3);
-    if (m_pbMileTime > 0.0 && m_pbMileTime <= 40.0) complete(5);
-    if (m_pbZero300 > 0.0 && m_pbZero300 <= 30.0) complete(6);
-    const double hp = m_dynoRun.peakPower / 745.7;
-    if (hp >= 200.0) complete(0);
-    if (hp >= 350.0) complete(4);
-    if (hp >= 500.0) complete(7);
+// -----------------------------------------------------------------------------
+// v2.2.0: missions - the TEST DRIVER runs an event for you. [RUN] in the
+// career hub starts the right run (dyno pull / 1/4 mile / 1 mile); the run
+// result completes the event, and a run of an already-completed event pays a
+// repeat bounty (reward / CareerRepeatDivisor).
+// -----------------------------------------------------------------------------
+
+void EngineSimApplication::startCareerMission(int index) {
+    if (m_gameMode != GameMode::Career) return;
+    if (index < 0 || index >= CareerEventCount) return;
+
+    m_careerMission = index;
+    const CareerEventDef &event = CareerEvents[index];
+
+    // Watch the run on the dash.
+    m_screen = 0;
+
+    if (event.type == 0) {
+        // DYNO PULL: test driver state 5 cranks the engine, then engages the
+        // dynamometer and holds full throttle until the sweep reaches the
+        // redline.
+        if (!m_testDriver) m_testDriverPrevAutoShift = m_autoShift;
+        m_testDriver = true;
+        m_testDriverState = 5;
+        m_testDriverTimer = 0.0;
+        m_infoCluster->setLogMessage(std::string("MISSION: ") + event.name + " - DYNO PULL");
+    }
+    else {
+        // ACCELERATION RUN: the normal test driver flow on the mission's
+        // distance (1/4 mile for the short runs, 1 mile for mile / 0-300).
+        if (!m_testDriver) {
+            m_testDriverPrevAutoShift = m_autoShift;
+            m_autoShift = true;
+        }
+        m_careerMissionPrevDistance = m_driverDistance;
+        m_driverDistance = (event.type == 2) ? 2 : 0;
+        m_testDriver = true;
+        m_testDriverState = 0;
+        m_testDriverTimer = 0.0;
+        m_infoCluster->setLogMessage(std::string("MISSION: ") + event.name + " - TEST DRIVER RUN");
+    }
+}
+
+void EngineSimApplication::careerMissionFinished() {
+    if (m_gameMode != GameMode::Career || m_careerMission < 0) return;
+
+    const int index = m_careerMission;
+    m_careerMission = -1;
+
+    if (CareerEvents[index].type != 0) {
+        m_driverDistance = m_careerMissionPrevDistance;
+    }
+
+    const unsigned int bit = 1u << index;
+    const bool wasDone = (m_careerEventsDone & bit) != 0;
+    careerCheckEvents();
+
+    if (!wasDone && (m_careerEventsDone & bit)) return;   // full reward paid above
+    if (!careerEventQualified(index)) {
+        if (m_infoCluster != nullptr) {
+            m_infoCluster->setLogMessage(
+                std::string("MISSION FAILED: ") + CareerEvents[index].name + " - TARGET NOT MET");
+        }
+        return;
+    }
+
+    // Already completed: pay the repeat bounty.
+    int payout = CareerEvents[index].reward / CareerRepeatDivisor;
+    if (payout < 50) payout = 50;
+    m_careerCredits += payout;
+    saveCareer();
+    char buffer[128];
+    snprintf(buffer, sizeof(buffer), "MISSION REPEAT: %s  +$%d",
+        CareerEvents[index].name, payout);
+    if (m_infoCluster != nullptr) m_infoCluster->setLogMessage(buffer);
+}
+
+// -----------------------------------------------------------------------------
+// v2.2.0: the garage - buy / switch cars (each car has its own stock script,
+// script copy and tune values).
+// -----------------------------------------------------------------------------
+
+std::string EngineSimApplication::getCareerCarPrefix() const {
+    if (m_careerCar <= 0) return "";
+    return "c" + std::to_string(m_careerCar + 1) + ".";
+}
+
+std::string EngineSimApplication::getCareerCarName() const {
+    const int car = (m_careerCar >= 0 && m_careerCar < CareerCarCount) ? m_careerCar : 0;
+    return CareerCars[car].name;
+}
+
+int EngineSimApplication::getCareerCarCount() const { return CareerCarCount; }
+
+EngineSimApplication::CareerCarInfo EngineSimApplication::getCareerCarInfo(int index) const {
+    CareerCarInfo info;
+    if (index < 0 || index >= CareerCarCount) return info;
+    info.name = CareerCars[index].name;
+    info.price = CareerCars[index].price;
+    info.owned = (m_careerCarsOwned & (1u << index)) != 0;
+    info.current = (index == m_careerCar);
+    return info;
+}
+
+bool EngineSimApplication::buyCareerCar(int index) {
+    if (index < 0 || index >= CareerCarCount) return false;
+    if (m_careerCarsOwned & (1u << index)) return false;
+    if (m_careerCredits < CareerCars[index].price) return false;
+
+    m_careerCredits -= CareerCars[index].price;
+    m_careerCarsOwned |= (1u << index);
+    saveCareer();
+    return true;
+}
+
+bool EngineSimApplication::selectCareerCar(int index) {
+    if (index < 0 || index >= CareerCarCount) return false;
+    if ((m_careerCarsOwned & (1u << index)) == 0) return false;
+    if (index == m_careerCar) return true;
+
+    m_careerCar = index;
+    saveCareer();
+
+    namespace fs = std::filesystem;
+    std::error_code ec;
+    const fs::path carPath(getCareerScriptPath());
+    const fs::path stockPath(getCareerStockPath());
+    if (!fs::exists(carPath, ec)) {
+        fs::create_directories(carPath.parent_path(), ec);
+        fs::copy_file(stockPath, carPath, fs::copy_options::overwrite_existing, ec);
+    }
+
+    loadEngineScriptFile(carPath.string());
+    return true;
 }
 
 void EngineSimApplication::enterCreativeMode() {
@@ -1662,13 +1850,13 @@ void EngineSimApplication::enterCreativeMode() {
 
 void EngineSimApplication::enterCareerMode() {
     m_gameMode = GameMode::Career;
+    m_careerMission = -1;
     loadCareer();
 
     namespace fs = std::filesystem;
     std::error_code ec;
-    const fs::path assets = fs::path(m_assetPath);
-    const fs::path carPath = assets / "career" / "career_car.mr";
-    const fs::path stockPath = assets / "career" / "career_car_stock.mr";
+    const fs::path carPath(getCareerScriptPath());
+    const fs::path stockPath(getCareerStockPath());
     if (!fs::exists(carPath, ec)) {
         fs::create_directories(carPath.parent_path(), ec);
         fs::copy_file(stockPath, carPath, fs::copy_options::overwrite_existing, ec);
@@ -1677,7 +1865,7 @@ void EngineSimApplication::enterCareerMode() {
     loadEngineScriptFile(carPath.string());
     m_screen = ScreenCareer;
     if (m_infoCluster != nullptr) {
-        m_infoCluster->setLogMessage("CAREER MODE - BUY UPGRADES, EDIT THE SCRIPT, RUN EVENTS");
+        m_infoCluster->setLogMessage("CAREER MODE - TUNE, RUN MISSIONS, BUY UPGRADES AND CARS");
     }
 }
 
@@ -1687,12 +1875,14 @@ void EngineSimApplication::openMainMenu() {
 
 std::string EngineSimApplication::getCareerScriptPath() const {
     namespace fs = std::filesystem;
-    return (fs::path(m_assetPath) / "career" / "career_car.mr").string();
+    const int car = (m_careerCar >= 0 && m_careerCar < CareerCarCount) ? m_careerCar : 0;
+    return (fs::path(m_assetPath) / "career" / CareerCars[car].carFile).string();
 }
 
 std::string EngineSimApplication::getCareerStockPath() const {
     namespace fs = std::filesystem;
-    return (fs::path(m_assetPath) / "career" / "career_car_stock.mr").string();
+    const int car = (m_careerCar >= 0 && m_careerCar < CareerCarCount) ? m_careerCar : 0;
+    return (fs::path(m_assetPath) / "career" / CareerCars[car].stockFile).string();
 }
 
 std::string EngineSimApplication::getEditorScriptPath() const {
@@ -1713,12 +1903,15 @@ void EngineSimApplication::openBuilder() {
 void EngineSimApplication::openEditor() {
     namespace fs = std::filesystem;
 
-    // The sandbox editor works on its own copy of the stock car script.
+    // The sandbox editor works on its own copy of the stock car script
+    // (always CAR 1's stock script, whatever car the career is on).
+    const std::string sandboxStock =
+        (fs::path(m_assetPath) / "career" / CareerCars[0].stockFile).string();
     const std::string path = getEditorScriptPath();
     std::error_code ec;
     if (!fs::exists(path, ec)) {
         fs::create_directories(fs::path(path).parent_path(), ec);
-        fs::copy_file(getCareerStockPath(), path, fs::copy_options::overwrite_existing, ec);
+        fs::copy_file(sandboxStock, path, fs::copy_options::overwrite_existing, ec);
     }
 
     std::string text;
@@ -1731,7 +1924,7 @@ void EngineSimApplication::openEditor() {
         }
     }
     if (text.empty()) {
-        std::ifstream stock(getCareerStockPath());
+        std::ifstream stock(sandboxStock);
         if (stock.is_open()) {
             std::ostringstream ss;
             ss << stock.rdbuf();
@@ -1787,7 +1980,9 @@ void EngineSimApplication::editorResetScript() {
     std::error_code ec;
     const std::string path = getEditorScriptPath();
     fs::create_directories(fs::path(path).parent_path(), ec);
-    fs::copy_file(getCareerStockPath(), path, fs::copy_options::overwrite_existing, ec);
+    fs::copy_file(
+        (fs::path(m_assetPath) / "career" / CareerCars[0].stockFile).string(),
+        path, fs::copy_options::overwrite_existing, ec);
     loadEngineScriptFile(path);
 }
 
@@ -3355,6 +3550,13 @@ void EngineSimApplication::updateTestDriver(double dt) {
         m_driverBrake = 0.0;
         m_driverStarter = false;
         m_testDriverState = 0;
+        // v2.2.0: an aborted run cancels the career mission it was running.
+        if (m_careerMission >= 0) {
+            if (CareerEvents[m_careerMission].type != 0) {
+                m_driverDistance = m_careerMissionPrevDistance;
+            }
+            m_careerMission = -1;
+        }
         if (m_infoCluster != nullptr) m_infoCluster->setLogMessage(message);
     };
 
@@ -3463,12 +3665,71 @@ void EngineSimApplication::updateTestDriver(double dt) {
             m_driverStarter = false;
 
             if (speed < 0.2) {
+                // v2.2.0: settle first so the braking test and the PB checks
+                // can finish before the career mission result is evaluated.
+                m_testDriverTimer = 0.0;
+                m_testDriverState = 6;
+            }
+            break;
+
+        case 6: // v2.2.0: settle after the stop, then report the mission
+            m_driverThrottle = 0.0;
+            m_driverClutch = 0.0;
+            m_driverBrake = 1.0;
+            m_driverStarter = false;
+
+            if (m_testDriverTimer > 0.75) {
                 m_driverBrake = 0.0;
                 m_driverClutch = 1.0;
                 m_testDriver = false;
                 m_autoShift = m_testDriverPrevAutoShift;
                 m_testDriverState = 0;
                 m_infoCluster->setLogMessage("TEST DRIVER: RUN COMPLETE");
+                careerMissionFinished();
+            }
+            break;
+
+        case 5: { // v2.2.0: dyno pull mission - start the engine first
+            m_driverBrake = 0.0;
+            m_driverClutch = 0.0;
+            m_driverThrottle = 0.0;
+            m_driverStarter = (rpm < 400.0);
+            if (m_iceEngine->getIgnitionModule() != nullptr) {
+                m_iceEngine->getIgnitionModule()->m_enabled = true;
+            }
+
+            if (rpm > 550.0 || m_testDriverTimer > 6.0) {
+                m_simulator->m_dyno.m_enabled = true;
+                startDynoRun();
+                if (m_oscCluster != nullptr) m_oscCluster->focusDynoScopes();
+                m_driverStarter = false;
+                m_testDriverTimer = 0.0;
+                m_testDriverState = 7;
+                m_infoCluster->setLogMessage("TEST DRIVER: DYNO PULL");
+            }
+            break;
+        }
+
+        case 7: // v2.2.0: the dyno sweep - full throttle until the pull reaches the
+                // redline (the main loop finishes the run and disables the dyno).
+            m_driverThrottle = 1.0;
+            m_driverClutch = 0.0;
+            m_driverBrake = 0.0;
+            m_driverStarter = false;
+
+            if (!m_simulator->m_dyno.m_enabled) {
+                m_driverThrottle = 0.0;
+                m_driverClutch = 1.0;
+                m_testDriver = false;
+                m_autoShift = m_testDriverPrevAutoShift;
+                m_testDriverState = 0;
+                m_infoCluster->setLogMessage("TEST DRIVER: DYNO RUN COMPLETE");
+                careerMissionFinished();
+            }
+            else if (m_testDriverTimer > 90.0) {
+                m_simulator->m_dyno.m_enabled = false;
+                cancelDynoRun();
+                abort("TEST DRIVER: ABORTED (DYNO TIMEOUT)");
             }
             break;
 
@@ -4538,6 +4799,13 @@ void EngineSimApplication::processEngineInput() {
             m_driverClutch = 1.0;
             m_driverStarter = false;
             m_driverBrake = 0.0;
+            // v2.2.0: switching the driver off cancels a running mission.
+            if (m_careerMission >= 0) {
+                if (CareerEvents[m_careerMission].type != 0) {
+                    m_driverDistance = m_careerMissionPrevDistance;
+                }
+                m_careerMission = -1;
+            }
             m_infoCluster->setLogMessage("TEST DRIVER OFF");
         }
     }
@@ -4753,6 +5021,20 @@ void EngineSimApplication::renderScene() {
 
     m_shaders.CalculateUiCamera(screenWidth, screenHeight);
 
+    // v2.2.0: the floating MAIN MENU button and the dash quick-jump buttons
+    // (AUDIO / ENGINE SPEC / CAREER HUB) are positioned per screen below;
+    // start them hidden every frame so no screen leaks stale buttons.
+    m_mainMenuButton->setActive(false);
+    m_audioButton->setActive(false);
+    m_specButton->setActive(false);
+    m_hubButton->setActive(false);
+
+    // v2.2.0: the floating MAIN MENU button: top-right corner, small.
+    const float mmRight = (float)screenWidth - 14.0f;
+    const float mmLeft = mmRight - 150.0f;
+    const float mmTop = (float)screenHeight - 14.0f;
+    const float mmBottom = mmTop - 34.0f;
+
     if (m_screen == 0) {
 
         Bounds windowBounds((float)screenWidth, (float)screenHeight, { 0, (float)screenHeight });
@@ -4905,42 +5187,61 @@ void EngineSimApplication::renderScene() {
                 .verticalSplit(o.y, o.y + o.h));
         }
 
-        // LOAD ENGINE / KEYBINDS / STYLE / DEMOS / IMPORT THEME / IMPORT
-        // LAYOUT live in the info cluster when it is shown.
+        // LOAD ENGINE / KEYBINDS / STYLE / DEMOS / AUDIO / ENGINE SPEC /
+        // IMPORT THEME / IMPORT LAYOUT live in the info cluster when it is
+        // shown (v2.2.0: 4x2 grid - [Tab] no longer cycles these pages).
+        // Career mode swaps LOAD ENGINE for CAREER HUB and hides DEMOS.
         if (m_infoCluster->isVisible()) {
             Grid infoGrid;
             infoGrid.h_cells = 6;
             infoGrid.v_cells = 4;
             const Bounds titleBounds = infoGrid.get(m_infoCluster->m_bounds, 1, 0, 5, 2);
-            // Place the buttons in the empty area right of the sub-title lines,
-            // below the large "ENGINE SIMULATOR" title text. Six buttons
-            // (v1.7.0: STYLE and DEMOS added) in a 3x2 grid: LOAD ENGINE |
-            // KEYBINDS / STYLE | DEMOS / IMPORT THEME | IMPORT LAYOUT.
             const Bounds buttonArea =
                 titleBounds.verticalSplit(0.0f, 0.60f).horizontalSplit(0.62f, 1.0f);
-            const Bounds buttonRowTop = buttonArea.verticalSplit(0.67f, 1.0f);
-            const Bounds buttonRowMid = buttonArea.verticalSplit(0.335f, 0.665f);
-            const Bounds buttonRowBottom = buttonArea.verticalSplit(0.0f, 0.33f);
+            const Bounds buttonRow1 = buttonArea.verticalSplit(0.75f, 1.0f);
+            const Bounds buttonRow2 = buttonArea.verticalSplit(0.50f, 0.75f);
+            const Bounds buttonRow3 = buttonArea.verticalSplit(0.25f, 0.50f);
+            const Bounds buttonRow4 = buttonArea.verticalSplit(0.0f, 0.25f);
+            const bool career = (m_gameMode == GameMode::Career);
 
-            m_loadEngineButton->m_bounds =
-                buttonRowTop.horizontalSplit(0.0f, 0.48f).inset(2.0f);
-            m_loadEngineButton->setActive(true);
+            if (career) {
+                m_hubButton->m_bounds =
+                    buttonRow1.horizontalSplit(0.0f, 0.48f).inset(2.0f);
+                m_hubButton->setActive(true);
+            }
+            else {
+                m_loadEngineButton->m_bounds =
+                    buttonRow1.horizontalSplit(0.0f, 0.48f).inset(2.0f);
+                m_loadEngineButton->setActive(true);
+            }
             m_keybindsButton->m_bounds =
-                buttonRowTop.horizontalSplit(0.52f, 1.0f).inset(2.0f);
+                buttonRow1.horizontalSplit(0.52f, 1.0f).inset(2.0f);
             m_keybindsButton->setActive(true);
             m_styleButton->m_bounds =
-                buttonRowMid.horizontalSplit(0.0f, 0.48f).inset(2.0f);
+                buttonRow2.horizontalSplit(0.0f, 0.48f).inset(2.0f);
             m_styleButton->setActive(true);
-            m_demoButton->m_bounds =
-                buttonRowMid.horizontalSplit(0.52f, 1.0f).inset(2.0f);
-            m_demoButton->setActive(true);
+            if (!career) {
+                m_demoButton->m_bounds =
+                    buttonRow2.horizontalSplit(0.52f, 1.0f).inset(2.0f);
+                m_demoButton->setActive(true);
+            }
+            m_audioButton->m_bounds =
+                buttonRow3.horizontalSplit(0.0f, 0.48f).inset(2.0f);
+            m_audioButton->setActive(true);
+            m_specButton->m_bounds =
+                buttonRow3.horizontalSplit(0.52f, 1.0f).inset(2.0f);
+            m_specButton->setActive(true);
             m_importThemeButton->m_bounds =
-                buttonRowBottom.horizontalSplit(0.0f, 0.48f).inset(2.0f);
+                buttonRow4.horizontalSplit(0.0f, 0.48f).inset(2.0f);
             m_importThemeButton->setActive(true);
             m_importLayoutButton->m_bounds =
-                buttonRowBottom.horizontalSplit(0.52f, 1.0f).inset(2.0f);
+                buttonRow4.horizontalSplit(0.52f, 1.0f).inset(2.0f);
             m_importLayoutButton->setActive(true);
         }
+
+        // v2.2.0: the floating MAIN MENU button (top-right corner).
+        m_mainMenuButton->m_bounds = Bounds(mmLeft, mmRight, mmBottom, mmTop);
+        m_mainMenuButton->setActive(true);
 
         if (m_oscCluster->isVisible()) {
             m_oscCluster->activate();
@@ -4978,10 +5279,8 @@ void EngineSimApplication::renderScene() {
         m_builderPanel->setActive(false);
         m_builderPanel->setActive(false);
 
-        // v2.1.0: MAIN MENU button in the top-right corner of the engine view.
-        m_mainMenuButton->m_bounds = Bounds(
-            (float)screenWidth - 190.0f, (float)screenWidth - 20.0f,
-            (float)screenHeight - 56.0f, (float)screenHeight - 20.0f);
+        // v2.2.0: MAIN MENU button in the top-right corner of the engine view.
+        m_mainMenuButton->m_bounds = Bounds(mmLeft, mmRight, mmBottom, mmTop);
         m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 2) {
@@ -5021,10 +5320,13 @@ void EngineSimApplication::renderScene() {
         m_builderPanel->setActive(false);
         m_builderPanel->setActive(false);
 
-        // v2.1.0: MAIN MENU button in the top-right corner of the engine view.
+        // v2.2.0: MAIN MENU button at the top-right of the ENGINE VIEW (the
+        // view spans the left 2/3 of the window), so it no longer covers
+        // the tachometer / firing-order gauges in the right column.
         m_mainMenuButton->m_bounds = Bounds(
-            (float)screenWidth - 190.0f, (float)screenWidth - 20.0f,
-            (float)screenHeight - 56.0f, (float)screenHeight - 20.0f);
+            (float)screenWidth * 2.0f / 3.0f - 164.0f,
+            (float)screenWidth * 2.0f / 3.0f - 14.0f,
+            mmBottom, mmTop);
         m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 3) {
@@ -5060,6 +5362,10 @@ void EngineSimApplication::renderScene() {
         m_keybindsPanel->m_bounds = windowBounds;
         m_keybindsPanel->activate();
         m_keybindsPanel->setActive(true);
+
+        // v2.2.0: MAIN MENU button on every screen.
+        m_mainMenuButton->m_bounds = Bounds(mmLeft, mmRight, mmBottom, mmTop);
+        m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 4) {
         // STYLE screen (v1.7.0): every theme and layout as a clickable card.
@@ -5094,6 +5400,10 @@ void EngineSimApplication::renderScene() {
         m_stylePanel->m_bounds = windowBounds;
         m_stylePanel->activate();
         m_stylePanel->setActive(true);
+
+        // v2.2.0: MAIN MENU button on every screen.
+        m_mainMenuButton->m_bounds = Bounds(mmLeft, mmRight, mmBottom, mmTop);
+        m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 5) {
         // DEMOS screen (v1.7.0): the demo engine browser.
@@ -5128,6 +5438,10 @@ void EngineSimApplication::renderScene() {
         m_demoPanel->m_bounds = windowBounds;
         m_demoPanel->activate();
         m_demoPanel->setActive(true);
+
+        // v2.2.0: MAIN MENU button on every screen.
+        m_mainMenuButton->m_bounds = Bounds(mmLeft, mmRight, mmBottom, mmTop);
+        m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 6) {
         // AUDIO screen (v1.8.0): the audio mixer page (replaces the old
@@ -5163,6 +5477,10 @@ void EngineSimApplication::renderScene() {
         m_audioPanel->m_bounds = windowBounds;
         m_audioPanel->activate();
         m_audioPanel->setActive(true);
+
+        // v2.2.0: MAIN MENU button on every screen.
+        m_mainMenuButton->m_bounds = Bounds(mmLeft, mmRight, mmBottom, mmTop);
+        m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 7) {
         // ENGINE SPEC screen (v1.8.0): a read-only card of the loaded engine.
@@ -5197,6 +5515,10 @@ void EngineSimApplication::renderScene() {
         m_specPanel->m_bounds = windowBounds;
         m_specPanel->activate();
         m_specPanel->setActive(true);
+
+        // v2.2.0: MAIN MENU button on every screen.
+        m_mainMenuButton->m_bounds = Bounds(mmLeft, mmRight, mmBottom, mmTop);
+        m_mainMenuButton->setActive(true);
     }
     else if (m_screen == 8) {
         // MAIN MENU (v2.0.0): CREATIVE MODE or CAREER MODE.
@@ -5400,6 +5722,17 @@ void EngineSimApplication::refreshUserInterface() {
     m_editorPanel = m_uiManager.getRoot()->addElement<EditorPanel>();
     m_builderPanel = m_uiManager.getRoot()->addElement<BuilderPanel>();
     m_mainMenuButton = m_uiManager.getRoot()->addElement<MainMenuButton>();
+
+    // v2.2.0: dash quick-jump buttons (AUDIO / ENGINE SPEC / CAREER HUB).
+    m_audioButton = m_uiManager.getRoot()->addElement<ScreenButton>();
+    m_audioButton->setTarget(ScreenButton::Audio);
+    m_specButton = m_uiManager.getRoot()->addElement<ScreenButton>();
+    m_specButton->setTarget(ScreenButton::Spec);
+    m_hubButton = m_uiManager.getRoot()->addElement<ScreenButton>();
+    m_hubButton->setTarget(ScreenButton::CareerHub);
+    m_audioButton->setActive(false);
+    m_specButton->setActive(false);
+    m_hubButton->setActive(false);
 
     m_infoCluster->setEngine(m_iceEngine);
     m_rightGaugeCluster->m_simulator = m_simulator;

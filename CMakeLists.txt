@@ -265,6 +265,7 @@ add_executable(engine-sim-app WIN32
     src/editor_panel.cpp
     src/builder_panel.cpp
     src/main_menu_button.cpp
+    src/screen_button.cpp
 
     # Include files
     include/delta.h
@@ -298,6 +299,7 @@ add_executable(engine-sim-app WIN32
     include/editor_panel.h
     include/builder_panel.h
     include/main_menu_button.h
+    include/screen_button.h
     include/ui_utilities.h
     include/combustion_chamber_object.h
     include/oscilloscope.h

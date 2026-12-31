@@ -7,6 +7,48 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v2.2.0 — 2026-12-30 — career rework (missions run by the test driver), garage, editor QoL
+
+### Added
+- **Missions run by the TEST DRIVER** — every event row in the career hub
+  now has a `RUN` button. Clicking it switches to the dash and hands the
+  mission to the test driver: dyno missions (`FIRST BOOST`, `SERIOUS POWER`,
+  `FIVE HUNDRED`) get an **automatic dyno pull** (new test-driver states 5/7:
+  crank the engine, engage the dynamometer, full throttle until the sweep
+  reaches the redline), the acceleration missions run the 1/4 mile (0-60,
+  quarter mile, braking) or the standing mile (mile, 0-300). The result
+  completes the event; a run of an already-completed event pays a **repeat
+  bounty** (reward / 5, min $50, `MISSION REPEAT: ... +$xxx`).
+- **The garage — a second car** — `HONDA B20 [STROKER, I4]` for **$12,000**.
+  Click it in the GARAGE list to buy it and switch to it; click an owned car
+  to drive it. Each car has its own stock script
+  (`assets/career/career_car2_stock.mr`), its own script copy
+  (`career_car2.mr`), its own tune values (`tune.c2.<id>` in `career.txt`)
+  and its own ENGINE BUILDER defaults. `career.txt` gains `car=` / `cars=`.
+- **Editor QoL** — `Ctrl+Z` undo / `Ctrl+Y` (or `Ctrl+Shift+Z`) redo (runs
+  of typed characters are one undo step, 200 steps), `Ctrl+F` find bar
+  (type to search, `Enter` = next match, `Esc` = close, case-insensitive,
+  wraps, selects the match), `Ctrl+D` duplicate the current line,
+  auto-close for `(`, `[`, `{`, `"` (the caret lands between the pair; typing
+  the closing character in front of the same character steps over it).
+- **Dash quick buttons** — the info cluster button grid is now 4x2 and adds
+  **AUDIO**, **ENGINE SPEC** and (in career) **CAREER HUB** (career swaps
+  LOAD ENGINE for CAREER HUB and hides DEMOS).
+- **MAIN MENU button on every screen** — dash (0), engine view (1), engine +
+  tach (2), KEYBINDS, STYLE, DEMOS, AUDIO and ENGINE SPEC. On the engine+tach
+  screen the button now sits at the top-right of the engine view (left 2/3),
+  so it no longer covers the tachometer / firing-order gauges.
+
+### Changed
+- **[Tab] is now just dash <-> engine view** — the cycle no longer walks
+  through KEYBINDS / STYLE / DEMOS / AUDIO / SPEC / career hub / builder.
+  Those pages are opened from the dash buttons (and the MAIN MENU button).
+- **Career event check** — `careerEventQualified()` (one predicate per event)
+  drives both the first-time completion (full reward, as before) and the
+  repeat bounty.
+- **Editor font is bigger** — code 16 -> 18 px, line height 20 -> 22 px, and
+  the guide body 11 -> 13 px / headings 12.5 -> 15 px (17 px lines).
+
 ## v2.1.1 — 2026-12-30 — coding tutorial, guide sections, drag scroll
 
 ### Added

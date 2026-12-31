@@ -37,6 +37,7 @@
 #include "editor_panel.h"
 #include "builder_panel.h"
 #include "main_menu_button.h"
+#include "screen_button.h"
 #include "image_renderer.h"
 
 #include <map>
@@ -240,6 +241,8 @@ class EngineSimApplication {
             m_requestedBuilderApply = true;
         }
         void requestBuilderReset() { m_requestedBuilderReset = true; }
+        // v2.2.0: switch to an owned car (deferred: the load rebuilds the UI).
+        void requestCareerCar(int index) { m_requestedCareerCar = index; }
         // SCRIPT EDITOR (sandbox): everything is unlocked, no validation.
         void requestEditorApply(const std::string &text) {
             m_requestedEditorText = text;
@@ -274,6 +277,26 @@ class EngineSimApplication {
         bool isCareerGuideOn() const { return m_careerGuide; }
         void toggleCareerGuide();
         void careerCheckEvents();
+        bool careerEventQualified(int index) const;
+
+        // v2.2.0: missions - the TEST DRIVER runs an event's run for you.
+        void startCareerMission(int index);
+        void careerMissionFinished();
+        int getCareerMission() const { return m_careerMission; }
+
+        // v2.2.0: the garage - a second car to buy and switch to.
+        int getCareerCarCount() const;
+        struct CareerCarInfo {
+            std::string name;
+            int price;
+            bool owned;
+            bool current;
+        };
+        CareerCarInfo getCareerCarInfo(int index) const;
+        bool buyCareerCar(int index);
+        bool selectCareerCar(int index);
+        int getCareerCar() const { return m_careerCar; }
+        std::string getCareerCarPrefix() const;   // tune key prefix ("" / "c2.")
 
         // Script editor (sandbox, opened from the main menu).
         void openEditor();
@@ -287,7 +310,7 @@ class EngineSimApplication {
         // Sandbox script editor: no validation, its own copy of the script.
         bool editorApplyScript(const std::string &text, std::string *message);
         void editorResetScript();
-        std::string getCareerCarName() const { return "Honda B18C5 [VTEC, I4]"; }
+        std::string getCareerCarName() const;
 
         // ENGINE BUILDER values (saved in career.txt as tune.<id>=<value>).
         float getCareerTune(const std::string &id, float defaultValue) const;
@@ -595,6 +618,9 @@ class EngineSimApplication {
         EditorPanel *m_editorPanel;
         BuilderPanel *m_builderPanel;
         MainMenuButton *m_mainMenuButton;
+        ScreenButton *m_audioButton;
+        ScreenButton *m_specButton;
+        ScreenButton *m_hubButton;
         dbasic::Font *m_scriptFont = nullptr;
         std::map<std::string, float> m_careerTune;
 
@@ -604,11 +630,16 @@ class EngineSimApplication {
         unsigned int m_careerUpgrades = 0;
         unsigned int m_careerEventsDone = 0;
         bool m_careerGuide = true;
+        int m_careerCar = 0;               // v2.2.0: current car (garage)
+        unsigned int m_careerCarsOwned = 1;  // v2.2.0: bit per owned car
+        int m_careerMission = -1;          // v2.2.0: mission the test driver runs
+        int m_careerMissionPrevDistance = 0;
         std::string getCareerSavePath() const;
         void loadCareer();
         void saveCareer();
 
         int m_requestedMode = -1;
+        int m_requestedCareerCar = -1;
         std::string m_requestedBuilderText;
         bool m_requestedBuilderApply = false;
         bool m_requestedBuilderReset = false;

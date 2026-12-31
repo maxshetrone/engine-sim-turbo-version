@@ -28,6 +28,8 @@ class CareerPanel : public UiElement {
 
         std::vector<Bounds> m_upgradeRows;
         std::vector<Bounds> m_eventRows;
+        std::vector<Bounds> m_runButtons;   // v2.2.0: [RUN] per event (test driver)
+        std::vector<Bounds> m_carRows;      // v2.2.0: the garage cars
         Bounds m_driveButton;
         Bounds m_editButton;
         Bounds m_resetButton;

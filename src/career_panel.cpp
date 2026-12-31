@@ -54,12 +54,28 @@ void CareerPanel::layout() {
     }
 
     m_eventRows.clear();
+    m_runButtons.clear();
     const int eventCount = m_app->getCareerEventCount();
     if (eventCount > 0) {
-        const Bounds list = right.verticalSplit(0.0f, 0.925f);
+        // v2.2.0: the events list shares the right column with the garage.
+        const Bounds list = right.verticalSplit(0.0f, 0.725f);
         const float step = 1.0f / (float)eventCount;
         for (int i = 0; i < eventCount; ++i) {
-            m_eventRows.push_back(
+            const Bounds row =
+                list.verticalSplit(1.0f - (i + 1) * step, 1.0f - i * step).inset(2.0f);
+            m_eventRows.push_back(row);
+            m_runButtons.push_back(row.horizontalSplit(0.79f, 1.0f).inset(4.0f));
+        }
+    }
+
+    m_carRows.clear();
+    const int carCount = m_app->getCareerCarCount();
+    if (carCount > 0) {
+        const Bounds garage = right.verticalSplit(0.735f, 0.925f);
+        const Bounds list = garage.verticalSplit(0.0f, 0.78f);
+        const float step = 1.0f / (float)carCount;
+        for (int i = 0; i < carCount; ++i) {
+            m_carRows.push_back(
                 list.verticalSplit(1.0f - (i + 1) * step, 1.0f - i * step).inset(2.0f));
         }
     }
@@ -97,7 +113,7 @@ void CareerPanel::render() {
     {
         const Bounds left = inner.verticalSplit(0.165f, 0.865f).horizontalSplit(0.0f, 0.545f).inset(4.0f);
         const Bounds header = left.verticalSplit(0.925f, 1.0f);
-        drawAlignedText("UPGRADES  (CLICK TO BUY - UNLOCKS PARTS FOR THE EDITOR)",
+        drawAlignedText("UPGRADES  (CLICK TO BUY - UNLOCKS BOOST PARTS FOR THE BUILDER)",
             header.inset(4.0f), header.height() * 0.52f, Bounds::lm, Bounds::lm);
 
         for (int i = 0; i < (int)m_upgradeRows.size(); ++i) {
@@ -135,7 +151,7 @@ void CareerPanel::render() {
     {
         const Bounds right = inner.verticalSplit(0.165f, 0.865f).horizontalSplit(0.555f, 1.0f).inset(4.0f);
         const Bounds header = right.verticalSplit(0.925f, 1.0f);
-        drawAlignedText("EVENTS  (COMPLETE THEM ON THE DASH / DYNO)",
+        drawAlignedText("MISSIONS  (CLICK RUN - THE TEST DRIVER RUNS IT)",
             header.inset(4.0f), header.height() * 0.52f, Bounds::lm, Bounds::lm);
 
         for (int i = 0; i < (int)m_eventRows.size(); ++i) {
@@ -162,7 +178,50 @@ void CareerPanel::render() {
                 m_app->getTextRenderer()->SetColor(
                     ysColor::linearToSrgb(m_app->getHightlight1Color()));
             }
-            drawAlignedText(reward, row.horizontalSplit(0.60f, 1.0f).inset(8.0f),
+            drawAlignedText(reward, row.horizontalSplit(0.60f, 0.79f).inset(8.0f),
+                fh, Bounds::rm, Bounds::rm);
+            m_app->getTextRenderer()->SetColor(
+                ysColor::linearToSrgb(m_app->getForegroundColor()));
+
+            // v2.2.0: [RUN] - the TEST DRIVER runs this mission for you.
+            if (i < (int)m_runButtons.size()) {
+                const Bounds &run = m_runButtons[i];
+                drawFrame(run, 1.0f, m_app->getForegroundColor(), m_app->getBackgroundColor());
+                drawCenteredText("RUN", run, std::fmin(run.height() * 0.62f, 18.0f), Bounds::center);
+            }
+        }
+    }
+
+    // --- Garage (v2.2.0: buy / switch cars) ----------------------------------
+    {
+        const Bounds right = inner.verticalSplit(0.165f, 0.865f).horizontalSplit(0.555f, 1.0f).inset(4.0f);
+        const Bounds garage = right.verticalSplit(0.735f, 0.925f);
+        const Bounds header = garage.verticalSplit(0.78f, 1.0f);
+        drawAlignedText("GARAGE  (CLICK TO BUY / SWITCH CARS)",
+            header.inset(4.0f), header.height() * 0.55f, Bounds::lm, Bounds::lm);
+
+        for (int i = 0; i < (int)m_carRows.size(); ++i) {
+            const EngineSimApplication::CareerCarInfo info = m_app->getCareerCarInfo(i);
+            const Bounds &row = m_carRows[i];
+
+            ysVector border = mix(m_app->getBackgroundColor(), m_app->getForegroundColor(), 0.25f);
+            if (info.current) border = m_app->getHightlight1Color();
+            else if (info.owned) border = m_app->getForegroundColor();
+            drawFrame(row, info.current ? 2.0f : 1.0f, border, m_app->getBackgroundColor());
+
+            const float fh = std::fmin(row.height() * 0.42f, 20.0f);
+            drawAlignedText(info.name, row.horizontalSplit(0.0f, 0.62f).inset(6.0f),
+                fh, Bounds::lm, Bounds::lm);
+
+            char status[64];
+            if (info.current) snprintf(status, sizeof(status), "DRIVING");
+            else if (info.owned) snprintf(status, sizeof(status), "OWNED - CLICK TO DRIVE");
+            else snprintf(status, sizeof(status), "$%d", info.price);
+            if (info.current || info.owned) {
+                m_app->getTextRenderer()->SetColor(
+                    ysColor::linearToSrgb(m_app->getHightlight1Color()));
+            }
+            drawAlignedText(status, row.horizontalSplit(0.62f, 1.0f).inset(8.0f),
                 fh, Bounds::rm, Bounds::rm);
             m_app->getTextRenderer()->SetColor(
                 ysColor::linearToSrgb(m_app->getForegroundColor()));
@@ -190,7 +249,7 @@ void CareerPanel::render() {
         }
         drawCenteredText(
             m_message.empty()
-                ? "BUY UPGRADES TO UNLOCK PARTS - EDIT THE SCRIPT TO BUILD YOUR ENGINE"
+                ? "RUN MISSIONS FOR CREDITS - TUNE IN THE ENGINE BUILDER, BUY UPGRADES AND CARS"
                 : m_message,
             messageBar, messageBar.height() * 0.50f, Bounds::center);
         m_app->getTextRenderer()->SetColor(
@@ -218,6 +277,34 @@ void CareerPanel::onMouseClick(const Point &mouseLocal) {
         }
         else if (m_app->buyUpgrade(i)) {
             setMessage("BOUGHT: " + info.name + "  (-$" + std::to_string(info.cost) + ")", false);
+        }
+        return;
+    }
+
+    // v2.2.0: [RUN] - the test driver executes the mission.
+    for (int i = 0; i < (int)m_runButtons.size(); ++i) {
+        if (!m_runButtons[i].overlaps(mouseLocal)) continue;
+        m_app->startCareerMission(i);
+        return;
+    }
+
+    // v2.2.0: garage - buy a car, or switch to an owned one.
+    for (int i = 0; i < (int)m_carRows.size(); ++i) {
+        if (!m_carRows[i].overlaps(mouseLocal)) continue;
+
+        const EngineSimApplication::CareerCarInfo info = m_app->getCareerCarInfo(i);
+        if (info.current) {
+            setMessage("YOU ARE DRIVING THE " + info.name, false);
+        }
+        else if (info.owned) {
+            m_app->requestCareerCar(i);
+        }
+        else if (m_app->getCareerCredits() < info.price) {
+            setMessage("NOT ENOUGH CREDITS FOR " + info.name, true);
+        }
+        else if (m_app->buyCareerCar(i)) {
+            setMessage("BOUGHT: " + info.name + "  (-$" + std::to_string(info.price) + ")", false);
+            m_app->requestCareerCar(i);
         }
         return;
     }

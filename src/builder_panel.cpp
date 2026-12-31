@@ -189,6 +189,46 @@ const BuilderParamDef kParams[] = {
 
 const int kParamCount = (int)(sizeof(kParams) / sizeof(kParams[0]));
 
+// v2.2.0: CAR 2 (HONDA B20 STROKER) - its own defaults and the stock script
+// text its values replace. Anything not listed falls back to the CAR 1 values.
+struct BuilderCarOverride {
+    const char *id;
+    float def;
+    const char *oldText;
+};
+
+const BuilderCarOverride kCar2Overrides[] = {
+    { "bore", 84.0f, "label bore(84 * units.mm)" },
+    { "stroke", 89.0f, "label stroke(89 * units.mm)" },
+    { "chamber_volume", 45.0f, "input chamber_volume: 45.0 * units.cc;" },
+    { "redline", 8000, "redline: 8000 * units.rpm," },
+    { "rev_limit", 9000, "rev_limit: 9000 * units.rpm," },
+    { "intake_flow", 900, "intake_flow_rate: k_carb(900.0)," },
+    { "runner_length", 6.5f, "runner_length: 6.5 * units.inch," },
+    { "plenum_volume", 1.5f, "plenum_volume: 1.5 * units.L," },
+    { "exhaust_flow", 1100, "outlet_flow_rate: k_carb(1100.0)," },
+    { "car_mass", 2600, "mass: 2600 * units.lb," },
+    { "final_drive", 3.8f, "diff_ratio: 3.8," }
+};
+
+const BuilderCarOverride *CarOverride(int car, const char *id) {
+    if (car != 1) return nullptr;
+    for (const BuilderCarOverride &o : kCar2Overrides) {
+        if (std::string(o.id) == id) return &o;
+    }
+    return nullptr;
+}
+
+float CarDefault(int car, int index) {
+    const BuilderCarOverride *o = CarOverride(car, kParams[index].id);
+    return o ? o->def : kParams[index].def;
+}
+
+const char *CarOldText(int car, int index) {
+    const BuilderCarOverride *o = CarOverride(car, kParams[index].id);
+    return (o != nullptr && o->oldText != nullptr) ? o->oldText : kParams[index].oldText;
+}
+
 int ParamIndex(const char *id) {
     for (int i = 0; i < kParamCount; ++i) {
         if (std::string(kParams[i].id) == id) return i;
@@ -301,8 +341,10 @@ void BuilderPanel::open() {
     }
 
     m_values.resize((size_t)kParamCount);
+    const int car = m_app->getCareerCar();
+    const std::string prefix = m_app->getCareerCarPrefix();
     for (int i = 0; i < kParamCount; ++i) {
-        float v = m_app->getCareerTune(kParams[i].id, kParams[i].def);
+        float v = m_app->getCareerTune(prefix + kParams[i].id, CarDefault(car, i));
         if (v < kParams[i].min) v = kParams[i].min;
         if (v > kParams[i].max) v = kParams[i].max;
         m_values[i] = v;
@@ -334,10 +376,12 @@ std::string BuilderPanel::formatValue(int index) const {
 void BuilderPanel::buildScript() {
     m_scriptText = m_stockText;
 
+    const int car = m_app->getCareerCar();
     for (int i = 0; i < kParamCount; ++i) {
         const BuilderParamDef &p = kParams[i];
-        if (p.oldText == nullptr) continue;   // BOOST values: see below
-        const std::string oldStr(p.oldText);
+        const char *oldText = CarOldText(car, i);   // v2.2.0: per-car stock text
+        if (oldText == nullptr) continue;   // BOOST values: see below
+        const std::string oldStr(oldText);
         const size_t pos = m_scriptText.find(oldStr);
         if (pos == std::string::npos) continue;
         char buf[256];
@@ -391,7 +435,7 @@ void BuilderPanel::adjust(int index, float direction) {
         m_values[index] = v;
     }
 
-    m_app->setCareerTune(p.id, m_values[index]);
+    m_app->setCareerTune(m_app->getCareerCarPrefix() + p.id, m_values[index]);
     setStatus(std::string(p.name) + ": " + formatValue(index), false);
 }
 

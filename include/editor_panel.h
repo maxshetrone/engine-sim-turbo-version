@@ -95,6 +95,24 @@ class EditorPanel : public UiElement {
         int positionFromPoint(const Point &p) const;
         bool inButtonArea(const Point &p) const;
 
+        // v2.2.0: undo / redo (Ctrl+Z / Ctrl+Y), find (Ctrl+F), Ctrl+D duplicate.
+        struct UndoState {
+            std::string text;
+            int cursor;
+        };
+        std::vector<UndoState> m_undoStack;
+        std::vector<UndoState> m_redoStack;
+        bool m_undoCoalesce = false;   // merge a run of typed characters
+        void pushUndo(bool coalesce);
+        void undo();
+        void redo();
+        void duplicateLine();
+        bool m_findActive = false;
+        std::string m_findQuery;
+        int m_findOrigin = 0;
+        void openFind();
+        void findNext();
+
         std::string m_text;
         int m_cursor;
         int m_scrollLine;
