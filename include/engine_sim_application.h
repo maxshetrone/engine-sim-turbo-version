@@ -185,11 +185,8 @@ class EngineSimApplication {
         void closeDemoScreen() { m_screen = 0; }
 
         // --- v1.8.0: AUDIO mixer page (screen 6), ENGINE SPEC card (7) ------
-        void openAudioScreen() { if (m_audioPanel) m_audioPanel->setSettingsMode(false); m_screen = 6; }
+        void openAudioScreen() { m_screen = 6; }
         void closeAudioScreen() { m_screen = 0; }
-        // v2.2.0: the main-menu SETTINGS screen reuses the AUDIO panel (mixer
-        // rows + FULLSCREEN toggle); it returns to the main menu instead.
-        void openSettingsScreen() { if (m_audioPanel) m_audioPanel->setSettingsMode(true); m_screen = 6; }
         void openSpecScreen() { m_screen = 7; }
         void closeSpecScreen() { m_screen = 0; }
         // Audio mixer page rows 0..5: volume, convolution, high-frequency
@@ -227,7 +224,6 @@ class EngineSimApplication {
         void enterScriptEditor();
         void openMainMenu();
         void openCareerHub() { m_screen = ScreenCareer; }
-        void closeSettingsScreen() { if (m_audioPanel) m_audioPanel->setSettingsMode(false); m_screen = ScreenMainMenu; }
         void closeCareerHub() { m_screen = 0; }
         void closeEditor() { m_screen = ScreenMainMenu; }
         void openBuilder();

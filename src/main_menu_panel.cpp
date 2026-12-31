@@ -33,8 +33,6 @@ void MainMenuPanel::layout() {
     m_careerButton = buttonRow.horizontalSplit(0.53f, 0.92f).inset(10.0f);
     // v2.1.0: the free SCRIPT EDITOR sandbox lives on its own main menu button.
     m_editorButton = inner.verticalSplit(0.14f, 0.27f).horizontalSplit(0.25f, 0.75f).inset(10.0f);
-    // v2.2.0: SETTINGS (audio mixer + fullscreen toggle).
-    m_settingsButton = inner.verticalSplit(0.015f, 0.105f).horizontalSplit(0.33f, 0.67f).inset(10.0f);
 }
 
 void MainMenuPanel::render() {
@@ -85,16 +83,6 @@ void MainMenuPanel::render() {
             d, d.height() * 0.48f, Bounds::center);
     }
 
-    // SETTINGS button (v2.2.0)
-    drawFrame(m_settingsButton, 2.0f,
-        m_app->getHightlight1Color(), m_app->getBackgroundColor());
-    {
-        const Bounds t = m_settingsButton.verticalSplit(0.42f, 0.95f);
-        drawCenteredText("SETTINGS", t, t.height() * 0.58f);
-        const Bounds d = m_settingsButton.verticalSplit(0.04f, 0.42f);
-        drawCenteredText("AUDIO MIXER + FULLSCREEN", d, d.height() * 0.55f, Bounds::center);
-    }
-
     const Bounds hintBounds = inner.verticalSplit(0.0f, 0.10f);
     drawCenteredText("CLICK A MODE TO START   -   [ESC] QUIT",
         hintBounds, hintBounds.height() * 0.40f);
@@ -113,8 +101,5 @@ void MainMenuPanel::onMouseClick(const Point &mouseLocal) {
     }
     else if (m_editorButton.overlaps(mouseLocal)) {
         m_app->requestMode(2);
-    }
-    else if (m_settingsButton.overlaps(mouseLocal)) {
-        m_app->openSettingsScreen();
     }
 }

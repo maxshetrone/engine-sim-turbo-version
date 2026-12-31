@@ -7,6 +7,15 @@ AngeTheGreat (MIT) — see [README.md](README.md) for credits and disclaimers.
 The full script reference for the current version is in
 [SCRIPT_REFERENCE.md](SCRIPT_REFERENCE.md).
 
+## v2.2.2 — 2026-12-30 — SETTINGS screen removed
+
+### Removed
+- **The main-menu SETTINGS screen is gone again** — the 4th main-menu button
+  and the audio panel's settings mode (its FULLSCREEN toggle and main-menu
+  return path) are removed. Everything else from v2.2.1 stays: the editor
+  Ctrl shortcuts, the audio sliders + 1 % steps, the rewritten ENGINE
+  BUILDER HIGHER / LOWER texts and the per-monitor DPI awareness.
+
 ## v2.2.1 — 2026-12-30 — Ctrl shortcuts fixed, SETTINGS menu, audio sliders, DPI awareness
 
 ### Fixed

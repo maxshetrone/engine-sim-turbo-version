@@ -53,8 +53,7 @@ void AudioPanel::layoutGeometry() {
     m_rows.clear();
 
     const Bounds inner = m_bounds.inset(18.0f);
-    // v2.2.0: in SETTINGS mode the bottom band holds the FULLSCREEN toggle.
-    const Bounds body = inner.verticalSplit(m_settingsMode ? 0.16f : 0.06f, 0.92f).inset(6.0f);
+    const Bounds body = inner.verticalSplit(0.06f, 0.92f).inset(6.0f);
     const float step = 1.0f / (float)kRowCount;
 
     for (int i = 0; i < kRowCount; ++i) {
@@ -112,14 +111,11 @@ void AudioPanel::render() {
     const Bounds inner = m_bounds.inset(18.0f);
 
     const Bounds titleBounds = inner.verticalSplit(0.92f, 1.0f);
-    drawCenteredText(m_settingsMode ? "SETTINGS" : "AUDIO", titleBounds,
-        titleBounds.height() * 0.60f);
+    drawCenteredText("AUDIO", titleBounds, titleBounds.height() * 0.60f);
 
     const Bounds hintBounds = inner.verticalSplit(0.0f, 0.055f);
     drawCenteredText(
-        m_settingsMode
-            ? "DRAG THE BARS OR CLICK [-] / [+] TO ADJUST   -   CLICK OUTSIDE TO GO BACK"
-            : "DRAG THE BARS OR CLICK [-] / [+] TO ADJUST   -   CLICK OUTSIDE OR PRESS [TAB] TO GO BACK",
+        "DRAG THE BARS OR CLICK [-] / [+] TO ADJUST   -   CLICK OUTSIDE OR PRESS [TAB] TO GO BACK",
         hintBounds,
         hintBounds.height() * 0.52f);
 
@@ -176,42 +172,11 @@ void AudioPanel::render() {
         drawAlignedText(text, valueBounds.inset(4.0f), fh, Bounds::rm, Bounds::rm);
     }
 
-    // v2.2.0: SETTINGS mode extras - the FULLSCREEN toggle.
-    if (m_settingsMode) {
-        const Bounds footer = inner.verticalSplit(0.06f, 0.155f).inset(6.0f);
-        m_fullscreenButton = footer.horizontalSplit(0.28f, 0.72f).inset(4.0f);
-
-        const bool fullscreen = m_app->getEngine()->GetGameWindow()->GetWindowStyle()
-            == ysWindow::WindowStyle::Fullscreen;
-        drawFrame(m_fullscreenButton, 1.0f,
-            m_app->getForegroundColor(), m_app->getBackgroundColor());
-        drawCenteredText(fullscreen ? "FULLSCREEN: ON" : "FULLSCREEN: OFF",
-            m_fullscreenButton, m_fullscreenButton.height() * 0.52f, Bounds::center);
-
-        const Bounds backHint = inner.verticalSplit(0.155f, 0.20f);
-        drawCenteredText("CLICK OUTSIDE THE ROWS TO GO BACK TO THE MAIN MENU",
-            backHint, backHint.height() * 0.52f);
-    }
-
     UiElement::render();
 }
 
 void AudioPanel::onMouseClick(const Point &mouseLocal) {
     layoutGeometry();
-
-    // v2.2.0: SETTINGS mode - the FULLSCREEN toggle.
-    if (m_settingsMode && m_fullscreenButton.overlaps(mouseLocal)) {
-        ysWindow *window = m_app->getEngine()->GetGameWindow();
-        if (window->GetWindowStyle() != ysWindow::WindowStyle::Fullscreen) {
-            window->SetWindowStyle(ysWindow::WindowStyle::Fullscreen);
-            m_app->getInfoCluster()->setLogMessage("Entered fullscreen mode");
-        }
-        else {
-            window->SetWindowStyle(ysWindow::WindowStyle::Windowed);
-            m_app->getInfoCluster()->setLogMessage("Exited fullscreen mode");
-        }
-        return;
-    }
 
     for (int i = 0; i < (int)m_rows.size()
         && i < EngineSimApplication::AudioTrimRowCount; ++i)
@@ -232,8 +197,6 @@ void AudioPanel::onMouseClick(const Point &mouseLocal) {
         }
     }
 
-    // Clicked outside the rows: back to the dash (or the main menu in
-    // SETTINGS mode).
-    if (m_settingsMode) m_app->closeSettingsScreen();
-    else m_app->closeAudioScreen();
+    // Clicked outside the rows: back to the dash.
+    m_app->closeAudioScreen();
 }
